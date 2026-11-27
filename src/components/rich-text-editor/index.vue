@@ -1173,9 +1173,9 @@ defineExpose({ editor, clearFormat });
   gap: 4px;
   align-items: center;
   padding: 6px;
-  background: #f8fafc;
+  background: var(--el-fill-color-light);
   border-bottom: 1px solid var(--el-border-color-lighter);
-  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 70%);
+  box-shadow: inset 0 -1px 0 var(--el-border-color-extra-light);
 
   button,
   .rich-text-color,
@@ -1274,13 +1274,20 @@ defineExpose({ editor, clearFormat });
     box-shadow 0.15s;
 
   &:hover {
-    background-color: #fff;
+    background-color: var(--el-bg-color);
     border-color: var(--el-border-color);
   }
 
   &:focus {
     border-color: var(--el-color-primary-light-5);
     box-shadow: 0 0 0 2px var(--el-color-primary-light-9);
+  }
+
+  &:disabled {
+    color: var(--el-disabled-text-color);
+    cursor: not-allowed;
+    background-color: var(--el-disabled-bg-color);
+    border-color: var(--el-disabled-border-color);
   }
 
   &--font {
@@ -1294,6 +1301,12 @@ defineExpose({ editor, clearFormat });
   &--block {
     width: 132px;
   }
+}
+
+.rich-text-select option,
+.rich-text-select-wrap option {
+  color: var(--el-text-color-primary);
+  background-color: var(--el-bg-color-overlay);
 }
 
 .rich-text-color {
@@ -1352,7 +1365,7 @@ defineExpose({ editor, clearFormat });
   color: var(--el-text-color-primary);
   resize: vertical;
   outline: none;
-  background: #fbfdff;
+  background: var(--el-fill-color-blank);
   border: 0;
 }
 

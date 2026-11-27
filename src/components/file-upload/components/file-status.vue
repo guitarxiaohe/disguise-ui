@@ -219,7 +219,7 @@ const FileActions = () => {
   justify-content: center;
   width: 32px;
   height: 32px;
-  background-color: #fff;
+  background-color: var(--el-bg-color);
   border-radius: 4px;
 
   // 文件类型背景色
@@ -264,13 +264,13 @@ const FileActions = () => {
   }
 
   &.file-icon--default {
-    background-color: #f0f0f0;
+    background-color: var(--el-fill-color-light);
   }
 
   // 错误状态
   &--error {
-    background-color: #fff;
-    border: 1px solid #f56c6c;
+    background-color: var(--el-bg-color);
+    border: 1px solid var(--el-color-danger);
   }
 
   .file-icon {
@@ -282,7 +282,7 @@ const FileActions = () => {
   }
 
   &--error .file-icon {
-    color: #f56c6c;
+    color: var(--el-color-danger);
   }
 }
 
@@ -311,7 +311,7 @@ const FileActions = () => {
   .file-error-text {
     font-size: 12px;
     font-weight: 500;
-    color: #f56c6c;
+    color: var(--el-color-danger);
   }
 }
 
@@ -343,12 +343,12 @@ const FileActions = () => {
   width: 100%;
   height: 3px;
   overflow: hidden;
-  background-color: #e4e7ed;
+  background-color: var(--el-fill-color-darker);
 }
 
 .upload-progress-fill {
   height: 100%;
-  background-color: #1f58e9;
+  background-color: var(--el-color-primary);
   transition: width 0.3s ease;
 }
 
@@ -378,7 +378,7 @@ const FileActions = () => {
   justify-content: space-between;
   width: 100%;
   min-height: 60px;
-  background-color: #fff;
+  background-color: var(--el-bg-color);
 
   &--error {
     flex-direction: column;
@@ -400,7 +400,7 @@ const FileActions = () => {
       padding-left: 44px;
       font-size: 12px;
       line-height: 16px;
-      color: #f56c6c;
+      color: var(--el-color-danger);
     }
   }
 }

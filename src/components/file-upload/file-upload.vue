@@ -458,20 +458,20 @@ const handleFileRemove = (file?: AttachmentData) => {
     transition: border-color var(--el-transition-duration-fast);
 
     &:hover:not(.file-uploader--error) {
-      border-color: #1f58e9;
+      border-color: var(--el-color-primary);
     }
 
-    // 选中状态：蓝色边框
+    // 选中状态：主题色边框
     &--selected {
-      background-color: #fff;
-      border: 2px solid #1f58e9;
+      background-color: var(--el-bg-color);
+      border: 2px solid var(--el-color-primary);
     }
 
     // 错误状态：红色边框和虚线边框
     &--error {
       position: relative;
-      background-color: #fff;
-      border: 1px solid #f56c6c;
+      background-color: var(--el-bg-color);
+      border: 1px solid var(--el-color-danger);
 
       // &::before {
       //   content: '';
@@ -480,7 +480,7 @@ const handleFileRemove = (file?: AttachmentData) => {
       //   left: -2px;
       //   right: -2px;
       //   bottom: -2px;
-      //   border: 1px dashed #f56c6c;
+      //   border: 1px dashed var(--el-color-danger);
       //   border-radius: 6px;
       //   pointer-events: none;
       // }
@@ -531,7 +531,7 @@ const handleFileRemove = (file?: AttachmentData) => {
     justify-content: center;
     width: 32px;
     height: 32px;
-    background-color: #fff;
+    background-color: var(--el-bg-color);
     border-radius: 4px;
 
     // 文件类型背景色
@@ -576,13 +576,13 @@ const handleFileRemove = (file?: AttachmentData) => {
     }
 
     &.file-icon--default {
-      background-color: #f0f0f0;
+      background-color: var(--el-fill-color-light);
     }
 
     // 错误状态
     &--error {
-      background-color: #fff;
-      border: 1px solid #f56c6c;
+      background-color: var(--el-bg-color);
+      border: 1px solid var(--el-color-danger);
     }
 
     .file-icon {
@@ -594,7 +594,7 @@ const handleFileRemove = (file?: AttachmentData) => {
     }
 
     &--error .file-icon {
-      color: #f56c6c;
+      color: var(--el-color-danger);
     }
   }
 
@@ -623,7 +623,7 @@ const handleFileRemove = (file?: AttachmentData) => {
     .file-error-text {
       font-size: 12px;
       font-weight: 500;
-      color: #f56c6c;
+      color: var(--el-color-danger);
     }
   }
 
@@ -655,12 +655,12 @@ const handleFileRemove = (file?: AttachmentData) => {
     width: 100%;
     height: 3px;
     overflow: hidden;
-    background-color: #e4e7ed;
+    background-color: var(--el-fill-color-darker);
   }
 
   .upload-progress-fill {
     height: 100%;
-    background-color: #1f58e9;
+    background-color: var(--el-color-primary);
     transition: width 0.3s ease;
   }
 
@@ -691,7 +691,7 @@ const handleFileRemove = (file?: AttachmentData) => {
     justify-content: space-between;
     width: 100%;
     min-height: 60px;
-    background-color: #fff;
+    background-color: var(--el-bg-color);
 
     &--error {
       flex-direction: column;
@@ -713,7 +713,7 @@ const handleFileRemove = (file?: AttachmentData) => {
         padding-left: 44px;
         font-size: 12px;
         line-height: 16px;
-        color: #f56c6c;
+        color: var(--el-color-danger);
       }
     }
   }
@@ -735,15 +735,15 @@ const handleFileRemove = (file?: AttachmentData) => {
     transition: border-color var(--el-transition-duration-fast);
 
     &:hover:not(.file-item--error) {
-      border-color: #1f58e9;
+      border-color: var(--el-color-primary);
     }
 
     &--selected {
-      border: 2px solid #1f58e9;
+      border: 2px solid var(--el-color-primary);
     }
 
     &--error {
-      border: 1px solid #f56c6c;
+      border: 1px solid var(--el-color-danger);
     }
 
     .upload-progress-bar {
@@ -755,7 +755,7 @@ const handleFileRemove = (file?: AttachmentData) => {
       bottom: -20px;
       left: 44px;
       font-size: 12px;
-      color: #f56c6c;
+      color: var(--el-color-danger);
       white-space: nowrap;
     }
   }
