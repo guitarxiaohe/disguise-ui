@@ -19,6 +19,7 @@ import {
   ElProgress,
   ElUpload,
 } from 'element-plus';
+import { VueDraggable } from 'vue-draggable-plus';
 
 import { $t as t } from '@/runtime/i18n';
 import ImageCropDialog from './image-crop-dialog.vue';
@@ -405,6 +406,14 @@ function handleMultipleRemove(file: AttachmentData) {
   emit('update:modelValue', toModelValue(next));
   emit('remove', file);
 }
+
+function handleMultipleReorder(files: AttachmentData[]) {
+  emit('update:modelValue', toModelValue(files));
+}
+
+function getAttachmentKey(file: AttachmentData) {
+  return file.fileUrl || file.url || file.name || '';
+}
 </script>
 
 <template>
@@ -425,59 +434,67 @@ function handleMultipleRemove(file: AttachmentData) {
       :accept="acceptAttr"
     >
       <div class="picture-upload__multiple-grid">
-        <div
-          v-for="(file, index) in normalizedList"
-          :key="file.fileUrl || file.url || file.name || index"
-          class="picture-upload__image-wrap"
-          :style="containerStyle"
+        <VueDraggable
+          class="picture-upload__multiple-items"
+          :model-value="normalizedList"
+          :disabled="props.disabled || multipleUpload.loading.value"
+          :item-key="getAttachmentKey"
+          @update:model-value="handleMultipleReorder"
         >
-          <slot
-            v-if="slots.picture"
-            name="picture"
-            :file="file"
-            :url="multipleImageUrls[index]"
-            :index="index"
-            :preview="() => handleMultiplePreview(index)"
-            :download="() => handleMultipleDownload(file)"
-            :remove="() => handleMultipleRemove(file)"
-          ></slot>
-          <img
-            v-else
-            class="picture-upload__image"
-            :src="multipleImageUrls[index]"
-            alt=""
-            referrerpolicy="no-referrer"
-          />
-          <button
-            v-if="!slots.picture && props.showRemove && !props.disabled"
-            type="button"
-            class="picture-upload__remove"
-            :aria-label="t('components.fileUpload.remove')"
-            @click.stop.prevent="handleMultipleRemove(file)"
+          <div
+            v-for="(file, index) in normalizedList"
+            :key="file.fileUrl || file.url || file.name || index"
+            class="picture-upload__image-wrap"
+            :style="containerStyle"
           >
-            <ElIcon :size="12"><Close /></ElIcon>
-          </button>
-          <div v-if="!slots.picture" class="picture-upload__actions">
+            <slot
+              v-if="slots.picture"
+              name="picture"
+              :file="file"
+              :url="multipleImageUrls[index]"
+              :index="index"
+              :preview="() => handleMultiplePreview(index)"
+              :download="() => handleMultipleDownload(file)"
+              :remove="() => handleMultipleRemove(file)"
+            ></slot>
+            <img
+              v-else
+              class="picture-upload__image"
+              :src="multipleImageUrls[index]"
+              alt=""
+              referrerpolicy="no-referrer"
+            />
             <button
-              v-if="props.showPreview"
+              v-if="!slots.picture && props.showRemove && !props.disabled"
               type="button"
-              class="picture-upload__action"
-              :aria-label="t('components.fileUpload.preview')"
-              @click.stop.prevent="handleMultiplePreview(index)"
+              class="picture-upload__remove"
+              :aria-label="t('components.fileUpload.remove')"
+              @click.stop.prevent="handleMultipleRemove(file)"
             >
-              <ElIcon :size="20" color="#fff"><ZoomIn /></ElIcon>
+              <ElIcon :size="12"><Close /></ElIcon>
             </button>
-            <button
-              v-if="props.showDownload"
-              type="button"
-              class="picture-upload__action"
-              :aria-label="t('components.fileUpload.download')"
-              @click.stop.prevent="handleMultipleDownload(file)"
-            >
-              <ElIcon :size="20" color="#fff"><Download /></ElIcon>
-            </button>
+            <div v-if="!slots.picture" class="picture-upload__actions">
+              <button
+                v-if="props.showPreview"
+                type="button"
+                class="picture-upload__action"
+                :aria-label="t('components.fileUpload.preview')"
+                @click.stop.prevent="handleMultiplePreview(index)"
+              >
+                <ElIcon :size="20" color="#fff"><ZoomIn /></ElIcon>
+              </button>
+              <button
+                v-if="props.showDownload"
+                type="button"
+                class="picture-upload__action"
+                :aria-label="t('components.fileUpload.download')"
+                @click.stop.prevent="handleMultipleDownload(file)"
+              >
+                <ElIcon :size="20" color="#fff"><Download /></ElIcon>
+              </button>
+            </div>
           </div>
-        </div>
+        </VueDraggable>
 
         <div
           v-if="multipleUpload.loading.value"
@@ -660,6 +677,10 @@ function handleMultipleRemove(file: AttachmentData) {
   gap: 8px;
 }
 
+.picture-upload__multiple-items {
+  display: contents;
+}
+
 .picture-upload__uploader--selected :deep(.el-upload) {
   box-shadow: 0 0 0 2px var(--color-primary-bg);
 }
@@ -712,6 +733,14 @@ function handleMultipleRemove(file: AttachmentData) {
   overflow: hidden;
   background: var(--color-bg-card);
   border: 1px solid var(--color-border);
+}
+
+.picture-upload__uploader--multiple .picture-upload__image-wrap {
+  cursor: grab;
+}
+
+.picture-upload__uploader--multiple .picture-upload__image-wrap:active {
+  cursor: grabbing;
 }
 
 .picture-upload__image {

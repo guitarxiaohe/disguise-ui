@@ -16,6 +16,7 @@ import source from './demos/file-upload-basic.vue?raw'
 </ClientOnly>
 
 `maxCount > 1` 时进入多文件模式：文件并发上传、逐条显示进度，已上传数量加上传中数量达到上限后不再渲染上传入口。单个文件超过 20MB 自动分片上传。预览时视频文件（mp4、webm、mov 等）在内置弹窗中播放，其余类型在新窗口打开。
+多文件模式下可拖动已上传文件调整顺序，顺序变化会通过 `update:modelValue` 同步到绑定值。
 
 ## Props
 

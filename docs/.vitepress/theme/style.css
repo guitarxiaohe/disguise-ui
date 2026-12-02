@@ -19,6 +19,25 @@
   --vp-c-brand-3: #337ecc;
 }
 
+.Layout .VPFooter.has-sidebar {
+  display: block;
+}
+
+@media (min-width: 60rem) {
+  .Layout .VPFooter.has-sidebar {
+    padding-inline-start: calc(var(--vp-sidebar-width) + 2rem);
+  }
+}
+
+@media (min-width: 90rem) {
+  .Layout .VPFooter.has-sidebar {
+    padding-inline-end: calc((100% - var(--vp-layout-max-width)) / 2 + 2rem);
+    padding-inline-start: calc(
+      (100% - var(--vp-layout-max-width)) / 2 + var(--vp-sidebar-width) + 2rem
+    );
+  }
+}
+
 .VPDoc.has-aside .content-container,
 .VPDoc:not(.has-sidebar) .container {
   max-width: 100% !important;

@@ -20,6 +20,7 @@ import customSource from './demos/picture-upload-custom.vue?raw'
 </ClientOnly>
 
 `maxCount > 1` 或 `v-model` 为数组时进入多图模式。
+多图模式下可拖动已上传图片调整顺序，顺序变化会通过 `update:modelValue` 同步到绑定值。
 
 ## 裁剪与尺寸限制
 

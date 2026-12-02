@@ -8,7 +8,15 @@ import { ElIcon, ElMessage, ID_INJECTION_KEY } from 'element-plus';
 
 const server = await createServer({
   configFile: false,
-  resolve: { alias: { '@': new URL('../src', import.meta.url).pathname } },
+  resolve: {
+    alias: {
+      '@': new URL('../src', import.meta.url).pathname,
+      'vue-draggable-plus': new URL(
+        './helpers/vue-draggable-stub.mjs',
+        import.meta.url,
+      ).pathname,
+    },
+  },
   // Compile client render functions so the test can exercise real click handlers.
   plugins: [
     {
@@ -188,4 +196,28 @@ test('clicking remove deletes only the failed upload and allows another upload',
   assert.deepEqual(removals, [
     { name: file.name, type: file.type, size: file.size },
   ]);
+});
+
+test('reordering uploaded files emits the new model value order', async () => {
+  const first = { name: 'first.pdf', url: '/first.pdf' };
+  const second = { name: 'second.pdf', url: '/second.pdf' };
+  const modelValue = ref([first, second]);
+  const { root } = mount(() =>
+    h(FileUpload, {
+      modelValue: modelValue.value,
+      maxCount: 3,
+      'onUpdate:modelValue': (value) => {
+        modelValue.value = value;
+      },
+    }),
+  );
+
+  const draggable = findAll(
+    root,
+    (el) => el.props.class === 'file-list__uploaded',
+  )[0];
+  draggable.props['onUpdate:modelValue']([second, first]);
+  await nextTick();
+
+  assert.deepEqual(modelValue.value, [second, first]);
 });

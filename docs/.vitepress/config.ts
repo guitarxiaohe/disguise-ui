@@ -13,6 +13,10 @@ export default defineConfig({
   themeConfig: {
     logo: '/logo.svg',
     siteTitle: 'Disguise',
+    footer: {
+      message:
+        '<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">鄂ICP备2024040518号-3</a>',
+    },
     outline: { label: '本页目录', level: [2, 3] },
     docFooter: { prev: '上一页', next: '下一页' },
     lastUpdated: { text: '最后更新' },

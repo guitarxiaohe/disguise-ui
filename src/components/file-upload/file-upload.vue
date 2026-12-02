@@ -27,6 +27,7 @@ import { useVbenModal } from '@/runtime/modal';
 import { useImageUrl } from '@/composables/use-image-url';
 import { Upload } from '@element-plus/icons-vue';
 import { type ElIcon, ElUpload } from 'element-plus';
+import { VueDraggable } from 'vue-draggable-plus';
 
 import FileStatus from './components/file-status.vue';
 import { useFileUpload } from './composables/use-file-upload';
@@ -299,6 +300,13 @@ const handleFileRemove = (file?: AttachmentData) => {
     singleFileUpload.handleRemove();
   }
 };
+
+const handleMultipleReorder = (files: AttachmentData[]) => {
+  emit('update:modelValue', files);
+};
+
+const getAttachmentKey = (file: AttachmentData) =>
+  file.fileUrl || file.url || file.name || '';
 </script>
 
 <template>
@@ -397,34 +405,42 @@ const handleFileRemove = (file?: AttachmentData) => {
         />
       </div>
       <!-- 已上传的文件 -->
-      <div
-        v-for="(file, index) in multipleFileUpload.fileList.value"
-        :key="`uploaded-${index}`"
-        class="file-item"
-        :class="{
-          'file-item--selected': selected && index === 0,
-          'file-item--error':
-            multipleFileUpload.getUploadItem(file)?.status === 'error',
-        }"
+      <VueDraggable
+        class="file-list__uploaded"
+        :model-value="multipleFileUpload.fileList.value"
+        :disabled="disabled || loading"
+        :item-key="getAttachmentKey"
+        @update:model-value="handleMultipleReorder"
       >
-        <FileStatus
-          :status="getMultiFileStatus(file)"
-          :disabled="disabled"
-          :file="file"
-          :file-name="file.name"
-          :icon-class="multipleFileUpload.getFileIconClass(file)"
-          :icon-svg="multipleFileUpload.getFileIconSvg(file)"
-          :progress="multipleFileUpload.getUploadItem(file)?.progress || 0"
-          :progress-text="`${multipleFileUpload.getUploadItem(file)?.progress || 0}%`"
-          :error-message="multipleFileUpload.getUploadItem(file)?.error"
-          :show-preview="showPreview"
-          :show-download="showDownload"
-          :show-remove="showRemove"
-          :on-preview="handleFilePreview"
-          :on-download="handleFileDownload"
-          :on-remove="handleFileRemove"
-        />
-      </div>
+        <div
+          v-for="(file, index) in multipleFileUpload.fileList.value"
+          :key="`uploaded-${file.fileUrl || file.url || file.name || index}`"
+          class="file-item"
+          :class="{
+            'file-item--selected': selected && index === 0,
+            'file-item--error':
+              multipleFileUpload.getUploadItem(file)?.status === 'error',
+          }"
+        >
+          <FileStatus
+            :status="getMultiFileStatus(file)"
+            :disabled="disabled"
+            :file="file"
+            :file-name="file.name"
+            :icon-class="multipleFileUpload.getFileIconClass(file)"
+            :icon-svg="multipleFileUpload.getFileIconSvg(file)"
+            :progress="multipleFileUpload.getUploadItem(file)?.progress || 0"
+            :progress-text="`${multipleFileUpload.getUploadItem(file)?.progress || 0}%`"
+            :error-message="multipleFileUpload.getUploadItem(file)?.error"
+            :show-preview="showPreview"
+            :show-download="showDownload"
+            :show-remove="showRemove"
+            :on-preview="handleFilePreview"
+            :on-download="handleFileDownload"
+            :on-remove="handleFileRemove"
+          />
+        </div>
+      </VueDraggable>
     </div>
 
     <!-------------------------- 视频预览 -------------------------->
@@ -718,6 +734,10 @@ const handleFileRemove = (file?: AttachmentData) => {
     }
   }
 
+  .file-list__uploaded {
+    display: contents;
+  }
+
   // 多文件列表
   .file-list {
     display: flex;
@@ -730,6 +750,7 @@ const handleFileRemove = (file?: AttachmentData) => {
   // 多文件列表项
   .file-item {
     padding: 0 10px;
+    cursor: grab;
     border: 1px solid var(--el-border-color);
     border-radius: 6px;
     transition: border-color var(--el-transition-duration-fast);
@@ -758,6 +779,10 @@ const handleFileRemove = (file?: AttachmentData) => {
       color: var(--el-color-danger);
       white-space: nowrap;
     }
+  }
+
+  .file-item:active {
+    cursor: grabbing;
   }
 
   .file-upload__video-preview {
