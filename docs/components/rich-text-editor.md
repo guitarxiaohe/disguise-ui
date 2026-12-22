@@ -7,6 +7,8 @@ import Basic from './demos/rich-text-editor-basic.vue'
 import source from './demos/rich-text-editor-basic.vue?raw'
 import Tools from './demos/rich-text-editor-tools.vue'
 import toolsSource from './demos/rich-text-editor-tools.vue?raw'
+import ImageResize from './demos/rich-text-editor-image-resize.vue'
+import imageResizeSource from './demos/rich-text-editor-image-resize.vue?raw'
 </script>
 
 ## 基础用法
@@ -21,11 +23,25 @@ import toolsSource from './demos/rich-text-editor-tools.vue?raw'
 
 图片开始上传时，图片按钮显示 loading，并自动在按钮上方弹出文件列表，展示每张图片的等待、上传进度、完成或失败状态。上传方法通过 `options.onProgress(percent)` 回传 0–100 的实际进度；未回传进度时显示不定进度动画，接口返回成功后才显示完成。关闭气泡不会中断上传，再次点击图片按钮可查看本批次结果，也可继续添加图片。
 
+单击图片会显示边框和 8 个拖拽控制点：拖动角点等比缩放，拖动上下边缘调整高度、左右边缘调整宽度；拖动边缘时按住 Shift 可保持比例。拖拽结束后尺寸会写入 HTML，支持撤销、重做；只读模式不显示控制点。
+
+双击图片，或选中图片后点击工具栏的「图片尺寸」，可精确输入宽高。宽高支持 px、百分比或 auto，不填单位时按 px 处理；留空为自动，只设置宽度、高度留空可保持图片比例。「恢复自动」会清空尺寸设置，保存后生效。设置会写入 HTML，支持撤销、重做，取消弹窗不会修改图片。
+
 编辑器会保留导入 HTML 中的嵌套 `div`、块级 `class`/`style`、图片样式和 `h1` 到 `h6` 标题。未被编辑器 schema 支持的特殊标签仍会按 Tiptap 规则转换或剥离。
 
 点击工具栏的链接按钮可配置 URL、显示文字、标题及打开方式（当前窗口或新窗口）。选中文字后插入链接会保留原有格式；未选中文字时，会在光标处插入显示文字，留空时使用 URL。点击编辑区中的已有链接，或将光标放在链接内再点击链接按钮，可回填并修改配置，也可移除链接。取消弹窗不会修改内容。
 
 字体与字号下拉框作用于当前选区；没有选区时作用于接下来输入的文字。选择 `System Font` 可恢复默认字体。
+
+## 图片拖拽缩放
+
+<ClientOnly>
+  <DemoBlock :source="imageResizeSource">
+    <ImageResize />
+  </DemoBlock>
+</ClientOnly>
+
+缩放后点击「重新载入内容」可以验证保存到 HTML 的尺寸。取消「允许编辑图片」可切换到只读模式。
 
 ## Props
 

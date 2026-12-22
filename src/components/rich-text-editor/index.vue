@@ -13,7 +13,6 @@ import { Extension, Node, mergeAttributes } from '@tiptap/core';
 import Color from '@tiptap/extension-color';
 import FontFamily from '@tiptap/extension-font-family';
 import Highlight from '@tiptap/extension-highlight';
-import Image from '@tiptap/extension-image';
 import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
 import { Table } from '@tiptap/extension-table';
@@ -31,6 +30,7 @@ import Underline from '@tiptap/extension-underline';
 import StarterKit from '@tiptap/starter-kit';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import ImageUploadProgress from './image-upload-progress.vue';
+import { ResizableImage } from './resizable-image';
 import { useImageUploads } from './use-image-uploads';
 import {
   ElButton,
@@ -52,6 +52,7 @@ import {
   Code2,
   Eraser,
   Highlighter,
+  ImageUpscale,
   IndentDecrease,
   IndentIncrease,
   Italic,
@@ -124,6 +125,16 @@ const linkUrlInput = ref<InputInstance>();
 const linkError = ref('');
 const linkForm = ref({ url: '', text: '', title: '', target: '_self' });
 const imageInput = ref<HTMLInputElement>();
+const imageDialogVisible = ref(false);
+const imageWidthInput = ref<InputInstance>();
+const imageSizeForm = ref({ width: '', height: '' });
+const imageSizeErrors = ref({ width: '', height: '' });
+let imageTarget:
+  | {
+      position: number;
+      node: NonNullable<ReturnType<Editor['state']['doc']['nodeAt']>>;
+    }
+  | undefined;
 const {
   items: imageUploads,
   uploading: uploadingImages,
@@ -195,30 +206,6 @@ const PreserveBlockAttributes = Extension.create({
   },
 });
 
-const StyledImage = Image.extend({
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      class: {
-        default: null,
-        parseHTML: (element: HTMLElement) => element.getAttribute('class'),
-      },
-      style: {
-        default: null,
-        parseHTML: (element: HTMLElement) => element.getAttribute('style'),
-      },
-      alt: {
-        default: null,
-        parseHTML: (element: HTMLElement) => element.getAttribute('alt'),
-      },
-      title: {
-        default: null,
-        parseHTML: (element: HTMLElement) => element.getAttribute('title'),
-      },
-    };
-  },
-});
-
 const StyledLink = Link.extend({
   addAttributes() {
     return {
@@ -265,10 +252,7 @@ const editor = useEditor({
     Placeholder.configure({
       placeholder: resolvedPlaceholder.value,
     }),
-    StyledImage.configure({
-      allowBase64: true,
-      inline: true,
-    }),
+    ResizableImage,
     StyledLink.configure({
       HTMLAttributes: { rel: 'noopener noreferrer', target: '_self' },
       openOnClick: 'whenNotEditable',
@@ -279,15 +263,31 @@ const editor = useEditor({
       class: 'tiptap-editor-content',
     },
     handleClick(view, _pos, event) {
+      if (!props.editable || event.ctrlKey || event.metaKey) return false;
+      const image = (event.target as HTMLElement).closest('img');
+      if (image) {
+        event.preventDefault();
+        editor.value?.commands.setNodeSelection(view.posAtDOM(image, 0));
+        imageUploadVisible.value = false;
+        return true;
+      }
       const link = (event.target as HTMLElement).closest('a');
-      if (!link || !props.editable || event.ctrlKey || event.metaKey)
-        return false;
+      if (!link) return false;
       event.preventDefault();
       editor.value?.commands.setTextSelection({
         from: view.posAtDOM(link, 0),
         to: view.posAtDOM(link, link.childNodes.length),
       });
       addLink();
+      return true;
+    },
+    handleDoubleClick(view, _pos, event) {
+      if (!props.editable || event.ctrlKey || event.metaKey) return false;
+      const image = (event.target as HTMLElement).closest('img');
+      if (!image) return false;
+      event.preventDefault();
+      editor.value?.commands.setNodeSelection(view.posAtDOM(image, 0));
+      openImageSize();
       return true;
     },
     handlePaste(view, event) {
@@ -311,7 +311,10 @@ const editor = useEditor({
       return true;
     },
   },
-  onTransaction: () => {
+  onTransaction: ({ transaction }) => {
+    if (imageDialogVisible.value && imageTarget) {
+      imageTarget.position = transaction.mapping.map(imageTarget.position);
+    }
     editorVersion.value += 1;
   },
   onUpdate: ({ editor }) => {
@@ -565,6 +568,80 @@ function addImage() {
   imageInput.value?.click();
 }
 
+function openImageSize() {
+  const currentEditor = editor.value;
+  if (!currentEditor || editingDisabled.value || sourceMode.value) return;
+  const position = currentEditor.state.selection.from;
+  const node = currentEditor.state.doc.nodeAt(position);
+  if (node?.type.name !== 'image' || !currentEditor.isActive('image')) return;
+  const dom = currentEditor.view.nodeDOM(position);
+  const element = dom instanceof HTMLElement ? dom.querySelector('img') : null;
+  if (!(element instanceof HTMLImageElement)) return;
+  imageTarget = { position, node };
+  imageSizeForm.value = {
+    width: element.style.width || String(node.attrs.width ?? ''),
+    height: element.style.height || String(node.attrs.height ?? ''),
+  };
+  imageSizeErrors.value = { width: '', height: '' };
+  imageUploadVisible.value = false;
+  imageDialogVisible.value = true;
+}
+
+function normalizeImageDimension(value: string) {
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed || trimmed === 'auto') return 'auto';
+  const match = trimmed.match(/^(\d+(?:\.\d+)?|\.\d+)\s*(px|%)?$/);
+  if (!match || !Number.isFinite(Number(match[1])) || Number(match[1]) <= 0)
+    return undefined;
+  return `${Number(match[1])}${match[2] || 'px'}`;
+}
+
+function resetImageSize() {
+  imageSizeForm.value = { width: '', height: '' };
+  imageSizeErrors.value = { width: '', height: '' };
+}
+
+function saveImageSize() {
+  const currentEditor = editor.value;
+  if (
+    !currentEditor ||
+    !imageTarget ||
+    editingDisabled.value ||
+    sourceMode.value
+  )
+    return;
+  const width = normalizeImageDimension(imageSizeForm.value.width);
+  const height = normalizeImageDimension(imageSizeForm.value.height);
+  const invalidMessage = t('components.richTextEditor.imageSizeInvalid');
+  imageSizeErrors.value = {
+    width: width === undefined ? invalidMessage : '',
+    height: height === undefined ? invalidMessage : '',
+  };
+  if (width === undefined || height === undefined) return;
+  const { position, node } = imageTarget;
+  // 上传或外部更新可能在弹窗打开期间改变文档，避免修改到另一张图片。
+  if (currentEditor.state.doc.nodeAt(position) !== node) {
+    imageDialogVisible.value = false;
+    return;
+  }
+  const style = document.createElement('span').style;
+  style.cssText = node.attrs.style || '';
+  style.setProperty('width', width);
+  style.setProperty('height', height);
+  currentEditor
+    .chain()
+    .focus()
+    .setNodeSelection(position)
+    .updateAttributes('image', {
+      width: width.endsWith('px') ? Number.parseFloat(width) : null,
+      height: height.endsWith('px') ? Number.parseFloat(height) : null,
+      style: style.cssText,
+    })
+    .setNodeSelection(position)
+    .run();
+  imageDialogVisible.value = false;
+}
+
 function getClipboardImageFiles(data: DataTransfer | null) {
   if (!data) return [];
   const files = Array.from(data.files).filter((file) =>
@@ -744,6 +821,14 @@ defineExpose({ editor, clearFormat });
         :disabled="editingDisabled || sourceMode"
         @select="addImage"
       />
+      <button
+        type="button"
+        :title="t('components.richTextEditor.imageSizeTitle')"
+        :disabled="editingDisabled || sourceMode || !isActive('image')"
+        @click="openImageSize"
+      >
+        <ImageUpscale :size="17" />
+      </button>
       <input
         ref="imageInput"
         class="rich-text-file-input"
@@ -1067,6 +1152,64 @@ defineExpose({ editor, clearFormat });
       :style="{ '--rich-text-max-height': maxHeight }"
     />
     <ElDialog
+      v-model="imageDialogVisible"
+      :title="t('components.richTextEditor.imageSizeTitle')"
+      width="min(420px, 92vw)"
+      append-to-body
+      destroy-on-close
+      :z-index="fullscreen ? 3100 : undefined"
+      :close-on-click-modal="false"
+      @opened="imageWidthInput?.focus()"
+      @closed="!imageDialogVisible && (imageTarget = undefined)"
+    >
+      <ElForm label-position="top" @submit.prevent="saveImageSize">
+        <ElFormItem
+          :label="t('components.richTextEditor.imageWidth')"
+          :error="imageSizeErrors.width"
+        >
+          <ElInput
+            ref="imageWidthInput"
+            v-model="imageSizeForm.width"
+            :aria-label="t('components.richTextEditor.imageWidth')"
+            :placeholder="t('components.richTextEditor.imageSizeAuto')"
+            maxlength="32"
+            @input="imageSizeErrors.width = ''"
+          />
+        </ElFormItem>
+        <ElFormItem
+          :label="t('components.richTextEditor.imageHeight')"
+          :error="imageSizeErrors.height"
+        >
+          <ElInput
+            v-model="imageSizeForm.height"
+            :aria-label="t('components.richTextEditor.imageHeight')"
+            :placeholder="t('components.richTextEditor.imageSizeAuto')"
+            maxlength="32"
+            @input="imageSizeErrors.height = ''"
+          />
+        </ElFormItem>
+        <p class="rich-text-image-size-hint">
+          {{ t('components.richTextEditor.imageSizeHint') }}
+        </p>
+        <button type="submit" hidden></button>
+      </ElForm>
+      <template #footer>
+        <ElButton @click="resetImageSize">
+          {{ t('components.richTextEditor.imageSizeReset') }}
+        </ElButton>
+        <ElButton @click="imageDialogVisible = false">
+          {{ t('common.cancel') }}
+        </ElButton>
+        <ElButton
+          type="primary"
+          :disabled="editingDisabled || sourceMode"
+          @click="saveImageSize"
+        >
+          {{ t('components.richTextEditor.save') }}
+        </ElButton>
+      </template>
+    </ElDialog>
+    <ElDialog
       v-model="linkDialogVisible"
       :title="t('components.richTextEditor.linkDialogTitle')"
       width="min(480px, 92vw)"
@@ -1166,6 +1309,134 @@ defineExpose({ editor, clearFormat });
 }
 
 .rich-text-file-input {
+  display: none;
+}
+
+.rich-text-image-size-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+:deep(.tiptap-editor-content[contenteditable='true'] img) {
+  cursor: pointer;
+}
+
+:deep(.rich-text-image-resize) {
+  position: relative;
+  max-width: 100%;
+  margin: 8px 0;
+  vertical-align: middle;
+
+  [data-resize-wrapper] {
+    min-width: 0;
+    max-width: 100%;
+    line-height: 0;
+  }
+
+  [data-resize-wrapper] > img {
+    display: block;
+    margin: 0;
+  }
+
+  [data-resize-handle] {
+    z-index: 2;
+    width: 10px;
+    height: 10px;
+    pointer-events: none;
+    touch-action: none;
+    opacity: 0;
+
+    &::after {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 8px;
+      height: 8px;
+      content: '';
+      background: var(--el-bg-color);
+      border: 1px solid var(--el-color-primary);
+      border-radius: 2px;
+      transform: translate(-50%, -50%);
+    }
+  }
+
+  [data-resize-handle='top-left'] {
+    cursor: nwse-resize;
+    transform: translate(-50%, -50%);
+  }
+
+  [data-resize-handle='top-right'] {
+    cursor: nesw-resize;
+    transform: translate(50%, -50%);
+  }
+
+  [data-resize-handle='bottom-left'] {
+    cursor: nesw-resize;
+    transform: translate(-50%, 50%);
+  }
+
+  [data-resize-handle='bottom-right'] {
+    cursor: nwse-resize;
+    transform: translate(50%, 50%);
+  }
+
+  [data-resize-handle='top'],
+  [data-resize-handle='bottom'] {
+    width: auto;
+    cursor: ns-resize;
+  }
+
+  [data-resize-handle='top'] {
+    transform: translateY(-50%);
+  }
+
+  [data-resize-handle='bottom'] {
+    transform: translateY(50%);
+  }
+
+  [data-resize-handle='left'],
+  [data-resize-handle='right'] {
+    height: auto;
+    cursor: ew-resize;
+  }
+
+  [data-resize-handle='left'] {
+    transform: translateX(-50%);
+  }
+
+  [data-resize-handle='right'] {
+    transform: translateX(50%);
+  }
+
+  &.ProseMirror-selectednode [data-resize-wrapper],
+  &[data-resize-state='true'] [data-resize-wrapper] {
+    outline: 1px solid var(--el-color-primary);
+  }
+
+  &.ProseMirror-selectednode [data-resize-handle],
+  &[data-resize-state='true'] [data-resize-handle] {
+    pointer-events: auto;
+    opacity: 1;
+  }
+
+  &[data-resize-state='true']::after {
+    position: absolute;
+    right: 0;
+    bottom: 12px;
+    z-index: 3;
+    padding: 3px 6px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--el-color-white);
+    pointer-events: none;
+    content: attr(data-image-size);
+    background: var(--el-color-primary);
+    border-radius: 4px;
+  }
+}
+
+:deep(.tiptap-editor-content[contenteditable='false'] [data-resize-handle]) {
   display: none;
 }
 
