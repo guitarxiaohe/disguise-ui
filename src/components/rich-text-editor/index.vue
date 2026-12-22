@@ -30,7 +30,8 @@ import {
 import Underline from '@tiptap/extension-underline';
 import StarterKit from '@tiptap/starter-kit';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
-import { uploadFileApi } from '@/runtime/upload';
+import ImageUploadProgress from './image-upload-progress.vue';
+import { useImageUploads } from './use-image-uploads';
 import {
   ElButton,
   ElDialog,
@@ -51,7 +52,6 @@ import {
   Code2,
   Eraser,
   Highlighter,
-  ImageIcon,
   IndentDecrease,
   IndentIncrease,
   Italic,
@@ -124,7 +124,12 @@ const linkUrlInput = ref<InputInstance>();
 const linkError = ref('');
 const linkForm = ref({ url: '', text: '', title: '', target: '_self' });
 const imageInput = ref<HTMLInputElement>();
-const uploadingImages = ref(0);
+const {
+  items: imageUploads,
+  uploading: uploadingImages,
+  visible: imageUploadVisible,
+  upload: uploadImages,
+} = useImageUploads();
 let pendingImagePosition: number | undefined;
 let linkSelection: { from: number; to: number } | undefined;
 let originalLinkText = '';
@@ -554,7 +559,8 @@ function preserveToolbarSelection(event: MouseEvent) {
 }
 
 function addImage() {
-  if (editingDisabled.value) return;
+  if (editingDisabled.value || sourceMode.value || uploadingImages.value)
+    return;
   pendingImagePosition = editor.value?.state.selection.from;
   imageInput.value?.click();
 }
@@ -584,12 +590,12 @@ function getClipboardImageFiles(data: DataTransfer | null) {
 
 async function uploadAndInsertImages(files: File[], position?: number) {
   const currentEditor = editor.value;
-  if (!currentEditor || editingDisabled.value) return;
-  uploadingImages.value += files.length;
+  if (!currentEditor || editingDisabled.value || sourceMode.value) return;
   let insertAt = position;
-  for (const file of files) {
-    try {
-      const { url } = await uploadFileApi(file, { baseFolder: 'rich-text' });
+  await uploadImages(
+    files,
+    (url) => {
+      if (currentEditor.isDestroyed) return;
       const chain = currentEditor.chain();
       if (insertAt === undefined) chain.focus();
       else
@@ -600,12 +606,15 @@ async function uploadAndInsertImages(files: File[], position?: number) {
       if (insertAt === undefined) chain.setImage({ src: url });
       chain.run();
       if (insertAt !== undefined) insertAt += 1;
-    } catch (error) {
-      ElMessage.error(error instanceof Error ? error.message : '图片上传失败');
-    } finally {
-      uploadingImages.value = Math.max(0, uploadingImages.value - 1);
-    }
-  }
+    },
+    (error) => {
+      ElMessage.error(
+        error instanceof Error
+          ? error.message
+          : t('components.richTextEditor.imageUploadError'),
+      );
+    },
+  );
 }
 
 function onImageFilesSelected(event: Event) {
@@ -728,15 +737,13 @@ defineExpose({ editor, clearFormat });
 
       <span class="rich-text-separator"></span>
 
-      <button
-        type="button"
-        :disabled="editingDisabled || uploadingImages > 0"
-        :title="t('components.richTextEditor.insertImage')"
-        @click="addImage"
-      >
-        <ImageIcon v-if="uploadingImages === 0" :size="17" />
-        <span v-else class="rich-text-uploading">{{ uploadingImages }}</span>
-      </button>
+      <ImageUploadProgress
+        v-model:visible="imageUploadVisible"
+        :items="imageUploads"
+        :uploading="uploadingImages"
+        :disabled="editingDisabled || sourceMode"
+        @select="addImage"
+      />
       <input
         ref="imageInput"
         class="rich-text-file-input"
@@ -1162,11 +1169,6 @@ defineExpose({ editor, clearFormat });
   display: none;
 }
 
-.rich-text-uploading {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-}
-
 .rich-text-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1178,6 +1180,7 @@ defineExpose({ editor, clearFormat });
   box-shadow: inset 0 -1px 0 var(--el-border-color-extra-light);
 
   button,
+  :deep(.rich-text-image-upload-button),
   .rich-text-color,
   .rich-text-select-wrap {
     position: relative;
