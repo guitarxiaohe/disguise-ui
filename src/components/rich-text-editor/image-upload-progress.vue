@@ -8,6 +8,8 @@ import {
   CircleCheck,
   ImageIcon,
   LoaderCircle,
+  RotateCw,
+  Trash2,
   X,
 } from 'lucide-vue-next';
 
@@ -19,7 +21,11 @@ const props = defineProps<{
   disabled: boolean;
 }>();
 const visible = defineModel<boolean>('visible', { default: false });
-const emit = defineEmits<{ select: [] }>();
+const emit = defineEmits<{
+  select: [];
+  retry: [id: number];
+  remove: [id: number];
+}>();
 const completed = computed(
   () => props.items.filter((item) => item.status === 'success').length,
 );
@@ -124,6 +130,31 @@ function statusText(item: ImageUploadItem) {
             />
             <div v-if="item.error" class="image-upload-error">
               {{ item.error }}
+            </div>
+            <div
+              v-if="item.status === 'error' || item.status === 'success'"
+              class="image-upload-actions"
+            >
+              <button
+                v-if="item.status === 'error'"
+                type="button"
+                :disabled="disabled"
+                :aria-label="`${t('components.richTextEditor.imageUploadRetry')} ${item.name}`"
+                @click="emit('retry', item.id)"
+              >
+                <RotateCw :size="13" />
+                {{ t('components.richTextEditor.imageUploadRetry') }}
+              </button>
+              <button
+                type="button"
+                class="image-upload-remove"
+                :disabled="disabled"
+                :aria-label="`${t('components.richTextEditor.imageUploadRemove')} ${item.name}`"
+                @click="emit('remove', item.id)"
+              >
+                <Trash2 :size="13" />
+                {{ t('components.richTextEditor.imageUploadRemove') }}
+              </button>
             </div>
           </div>
         </li>
@@ -267,6 +298,43 @@ function statusText(item: ImageUploadItem) {
   overflow-wrap: anywhere;
   font-size: 12px;
   color: var(--el-color-danger);
+}
+
+.image-upload-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+
+  button {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    padding: 2px 0;
+    font: inherit;
+    font-size: 12px;
+    color: var(--el-color-primary);
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+
+    &:hover {
+      color: var(--el-color-primary-light-3);
+    }
+
+    &:disabled {
+      color: var(--el-disabled-text-color);
+      cursor: not-allowed;
+    }
+  }
+
+  .image-upload-remove {
+    color: var(--el-color-danger);
+
+    &:hover {
+      color: var(--el-color-danger-light-3);
+    }
+  }
 }
 
 .image-upload-indeterminate {

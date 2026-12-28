@@ -140,6 +140,8 @@ const {
   uploading: uploadingImages,
   visible: imageUploadVisible,
   upload: uploadImages,
+  retry: retryImageUpload,
+  remove: removeImageUploadItem,
 } = useImageUploads();
 let pendingImagePosition: number | undefined;
 let linkSelection: { from: number; to: number } | undefined;
@@ -671,18 +673,24 @@ async function uploadAndInsertImages(files: File[], position?: number) {
   let insertAt = position;
   await uploadImages(
     files,
-    (url) => {
+    (url, item, retry) => {
       if (currentEditor.isDestroyed) return;
+      const target = retry ? currentEditor.state.selection.from : insertAt;
+      const attrs = { src: url, imageUploadId: item.id };
       const chain = currentEditor.chain();
-      if (insertAt === undefined) chain.focus();
-      else
-        chain.insertContentAt(insertAt, {
-          type: 'image',
-          attrs: { src: url },
-        });
-      if (insertAt === undefined) chain.setImage({ src: url });
+      if (target === undefined)
+        chain.focus().insertContent({ type: 'image', attrs });
+      else {
+        chain.insertContentAt(
+          Math.min(target, currentEditor.state.doc.content.size),
+          {
+            type: 'image',
+            attrs,
+          },
+        );
+      }
       chain.run();
-      if (insertAt !== undefined) insertAt += 1;
+      if (!retry && insertAt !== undefined) insertAt += 1;
     },
     (error) => {
       ElMessage.error(
@@ -692,6 +700,35 @@ async function uploadAndInsertImages(files: File[], position?: number) {
       );
     },
   );
+}
+
+function handleRetryImageUpload(id: number) {
+  if (editingDisabled.value || sourceMode.value) return;
+  void retryImageUpload(id);
+}
+
+function handleRemoveImageUpload(id: number) {
+  const currentEditor = editor.value;
+  if (
+    !currentEditor ||
+    currentEditor.isDestroyed ||
+    editingDisabled.value ||
+    sourceMode.value
+  )
+    return;
+  removeImageUploadItem(id, (item) => {
+    if (item.status !== 'success') return;
+    const positions: { from: number; to: number }[] = [];
+    currentEditor.state.doc.descendants((node, position) => {
+      if (node.type.name === 'image' && node.attrs.imageUploadId === id)
+        positions.push({ from: position, to: position + node.nodeSize });
+    });
+    if (!positions.length) return;
+    const transaction = currentEditor.state.tr;
+    for (const { from, to } of positions.reverse())
+      transaction.delete(from, to);
+    currentEditor.view.dispatch(transaction);
+  });
 }
 
 function onImageFilesSelected(event: Event) {
@@ -820,6 +857,8 @@ defineExpose({ editor, clearFormat });
         :uploading="uploadingImages"
         :disabled="editingDisabled || sourceMode"
         @select="addImage"
+        @retry="handleRetryImageUpload"
+        @remove="handleRemoveImageUpload"
       />
       <button
         type="button"

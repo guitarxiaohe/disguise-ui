@@ -58,6 +58,7 @@ import { moveTableRow, useRowDrag } from './composables/use-row-drag';
 import { useTableSelection } from './composables/use-table-selection';
 import { useTablePersistence } from './composables/use-table-persistence';
 import { applyColumnSlots } from './utils/column-slots';
+import { filterPushActions } from './utils/push-actions';
 import { listExpandColumnKey, listExpandStateKey } from './utils/list-expand';
 
 const props = withDefaults(defineProps<TableEntityProps>(), {
@@ -764,7 +765,7 @@ const actionColumn = computed<ColumnsItem | null>(() => {
       }
 
       // 自定义追加按钮
-      for (const item of props.pushActions ?? []) {
+      for (const item of filterPushActions(props.pushActions, ctx.rowData)) {
         if (item.component) {
           specs.push({ component: item.component });
         } else if (item.name && item.label) {

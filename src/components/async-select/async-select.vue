@@ -16,7 +16,10 @@ import { ElIcon, ElSelectV2 } from 'element-plus';
 
 import { $t as t } from '@/runtime/i18n';
 
-import { loadMissingSelectedOptions } from './async-select.utils';
+import {
+  loadMissingSelectedOptions,
+  resolveSelectedLabel,
+} from './async-select.utils';
 
 /** ****************************** 类型 ********************************/
 
@@ -400,7 +403,7 @@ defineExpose({
             alt=""
           />
           <span class="async-select__value-text">
-            {{ slotProps?.label?.label ?? '' }}
+            {{ resolveSelectedLabel(slotProps?.label) }}
           </span>
         </span>
       </template>

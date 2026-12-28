@@ -92,7 +92,7 @@ test('tracks each image, waits for the response before completing, and preserves
   assert.deepEqual(errors, []);
 });
 
-test('keeps failures visible, continues remaining images, and starts a fresh list for the next batch', async () => {
+test('keeps failures and completed images available when adding another batch', async () => {
   const { queue, requests } = setup();
   const inserted = [];
   const errors = [];
@@ -118,17 +118,21 @@ test('keeps failures visible, continues remaining images, and starts a fresh lis
     () => {},
     () => {},
   );
-  assert.equal(queue.items.value.length, 1);
+  assert.equal(queue.items.value.length, 3);
   assert.equal(queue.visible.value, true);
-  assert.ok(!previousIds.includes(queue.items.value[0].id));
+  assert.deepEqual(
+    queue.items.value.slice(0, 2).map((item) => item.id),
+    previousIds,
+  );
+  assert.ok(!previousIds.includes(queue.items.value[2].id));
   assert.equal(
-    queue.items.value[0].progress,
+    queue.items.value[2].progress,
     null,
     'no progress is fabricated without a callback',
   );
   requests[2].resolve({ url: '/next.png' });
   await next;
-  assert.equal(queue.items.value[0].progress, 100);
+  assert.equal(queue.items.value[2].progress, 100);
 });
 
 test('merges overlapping paste/drop batches without losing active upload entries', async () => {
@@ -173,4 +177,102 @@ test('disposing the editor prevents late insertions, errors and queued requests'
   assert.deepEqual(inserted, []);
   assert.deepEqual(errors, []);
   assert.equal(requests.length, 1);
+});
+
+test('retries the original file once, resets errors and ignores progress from an earlier attempt', async () => {
+  const { queue, requests } = setup();
+  const file = image('retry.png');
+  const inserted = [];
+  const errors = [];
+  const done = queue.upload(
+    [file],
+    (url, item, retry) => inserted.push({ url, id: item.id, retry }),
+    (error) => errors.push(error),
+  );
+  requests[0].options.onProgress(60);
+  requests[0].reject(new Error('First failure'));
+  await done;
+  const id = queue.items.value[0].id;
+  const retry = queue.retry(id);
+  await queue.retry(id);
+  assert.equal(
+    requests.length,
+    2,
+    'double clicking cannot start a duplicate request',
+  );
+  assert.equal(requests[1].file, file);
+  assert.equal(queue.uploading.value, 1);
+  assert.equal(queue.items.value[0].error, '');
+  assert.equal(queue.items.value[0].progress, null);
+  requests[0].options.onProgress(90);
+  assert.equal(queue.items.value[0].progress, null);
+  requests[1].options.onProgress(40);
+  assert.equal(queue.items.value[0].progress, 40);
+  requests[1].resolve({ url: '/retry.png' });
+  await retry;
+  assert.deepEqual(inserted, [{ url: '/retry.png', id, retry: true }]);
+  assert.equal(queue.items.value[0].status, 'success');
+  assert.equal(queue.items.value[0].progress, 100);
+  assert.equal(queue.uploading.value, 0);
+  await queue.retry(id);
+  assert.equal(requests.length, 2, 'completed images cannot be uploaded twice');
+  assert.equal(errors.length, 1);
+});
+
+test('can delete failed or successful records while other images continue uploading', async () => {
+  const { queue, requests } = setup();
+  const removed = [];
+  const inserted = [];
+  const done = queue.upload(
+    [image('failed.png'), image('ok.png'), image('pending.png')],
+    (url, item) => inserted.push(item.id),
+    () => {},
+  );
+  const [failedId, okId, pendingId] = queue.items.value.map((item) => item.id);
+  queue.remove(failedId, (item) => removed.push(item.id));
+  queue.remove(okId, (item) => removed.push(item.id));
+  assert.equal(
+    queue.items.value.length,
+    3,
+    'active and queued uploads cannot be removed',
+  );
+  requests[0].reject(new Error('Failed'));
+  await flush();
+  queue.remove(failedId, (item) => removed.push(item.id));
+  await queue.retry(failedId);
+  assert.equal(requests.length, 2, 'a removed failure cannot be retried');
+  assert.equal(queue.items.value.length, 2);
+  requests[1].resolve({ url: '/same.png' });
+  await flush();
+  queue.remove(okId, (item) => removed.push(item.id));
+  assert.deepEqual(removed, [failedId, okId]);
+  assert.equal(queue.uploading.value, 1);
+  requests[2].resolve({ url: '/same.png' });
+  await done;
+  assert.deepEqual(inserted, [okId, pendingId]);
+  assert.equal(queue.items.value[0].id, pendingId);
+  queue.remove(pendingId);
+  assert.equal(queue.items.value.length, 0);
+  assert.equal(queue.visible.value, false);
+});
+
+test('a second failed attempt can be deleted or retried again', async () => {
+  const { queue, requests } = setup();
+  const done = queue.upload(
+    [image('again.png')],
+    () => {},
+    () => {},
+  );
+  requests[0].reject(new Error('First'));
+  await done;
+  const id = queue.items.value[0].id;
+  const retry = queue.retry(id);
+  requests[1].reject(new Error('Second'));
+  await retry;
+  assert.equal(queue.items.value[0].error, 'Second');
+  assert.equal(queue.items.value[0].status, 'error');
+  const third = queue.retry(id);
+  requests[2].resolve({ url: '/ok.png' });
+  await third;
+  assert.equal(queue.items.value[0].status, 'success');
 });

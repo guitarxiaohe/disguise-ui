@@ -59,7 +59,7 @@ const mockFile = { name: 'mock.ts', source: mockSource }
 
 ## 操作列
 
-`show-actions` 默认开启，表格会在右侧固定一列操作。`actions` 控制内置按钮（查看 / 编辑 / 复制 / 删除，默认 `['edit','delete']`），`push-actions` 在其后追加自定义按钮；可见操作超过 1 个时统一收进 `...` 悬停下拉菜单。点击内置按钮触发 `handle-action`。
+`show-actions` 默认开启，表格会在右侧固定一列操作。`actions` 控制内置按钮（查看 / 编辑 / 复制 / 删除，默认 `['edit','delete']`），`push-actions` 在其后追加自定义按钮，其中 `show` 可以按行数据隐藏某个按钮，不显示时不占位；可见操作超过 1 个时统一收进 `...` 悬停下拉菜单。点击内置按钮触发 `handle-action`。
 
 <ClientOnly>
   <DemoBlock :source="actionsSource" source-name="table-entity-actions.vue" :files="[mockFile]">

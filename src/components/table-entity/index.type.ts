@@ -129,6 +129,8 @@ export type TableEntityPushAction = {
   label?: string;
   /** 按钮颜色类型，无 component 时生效，默认 'primary' */
   type?: 'danger' | 'info' | 'primary' | 'success' | 'warning';
+  /** 按行决定是否出现，返回 false 时该按钮不占位；不传视为始终显示 */
+  show?: (row: Record<string, any>) => boolean;
   /**
    * 自定义渲染，传入后忽略 name/label/type。
    * - 传入 Vue 组件：接收 `{ row }` props，组件自行处理事件

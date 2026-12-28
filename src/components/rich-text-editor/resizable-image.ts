@@ -6,6 +6,11 @@ export const ResizableImage = Image.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      imageUploadId: {
+        default: null,
+        rendered: false,
+        parseHTML: () => null,
+      },
       class: {
         default: null,
         parseHTML: (element: HTMLElement) => element.getAttribute('class'),

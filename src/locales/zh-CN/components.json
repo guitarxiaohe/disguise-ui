@@ -95,6 +95,8 @@
     "imageUploadError": "上传失败",
     "imageUploadClose": "关闭上传列表",
     "imageUploadAdd": "继续添加图片",
+    "imageUploadRetry": "重新上传",
+    "imageUploadRemove": "删除",
     "imageSizeTitle": "图片尺寸",
     "imageWidth": "宽度",
     "imageHeight": "高度",

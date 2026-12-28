@@ -95,6 +95,8 @@
     "imageUploadError": "Upload failed",
     "imageUploadClose": "Close upload list",
     "imageUploadAdd": "Add more images",
+    "imageUploadRetry": "Retry upload",
+    "imageUploadRemove": "Delete",
     "imageSizeTitle": "Image size",
     "imageWidth": "Width",
     "imageHeight": "Height",

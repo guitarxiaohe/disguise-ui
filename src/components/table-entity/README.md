@@ -262,6 +262,22 @@ function handleAction({
 
 点击时 `emit('action', { action: 'approve', row })`，`action` 值为配置中的 `name`。
 
+`show` 按行数据决定是否渲染，返回 `false` 时该按钮不占位，超过一个操作收起的下拉菜单里也不会留下空项：
+
+```vue
+<TableEntity
+  show-actions
+  :push-actions="[
+    {
+      name: 'edit',
+      label: '编辑',
+      show: (row) => row.visibility === 'private',
+    },
+  ]"
+  @action="handleAction"
+/>
+```
+
 ### 自定义按钮渲染（component）
 
 传入 `component` 后无需 `name`/`label`/`type`，组件只接收 `{ row }`，完全自主渲染和处理事件。
