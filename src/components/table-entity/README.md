@@ -145,7 +145,7 @@ const columns = [
 | `file`    | `AttachmentData` 或其数组                                                                                                                                                                                                                        | 图片显示缩略图，其他文件显示类型图标，点击打开 |
 | `avatar`  | 整行用户字段，与 UserAvatarInfo props 同名透传（`userName` 映射 `name`，`avatar` 为图片地址映射 `src`，el-avatar 透传对象传 `avatarProps`；`subtitle` / `age` / `workYears` / `jobLevel` / `email` / `phone` / `department` 等会展示在详情抽屉） | 用户头像信息                                   |
 
-`picture` / `file` 可通过 `maxPreviewCount` 控制最多展示数量（默认 3），超出显示 `+N`。
+`picture` / `file` 可通过 `maxPreviewCount` 控制最多展示数量（默认 3），超出显示 `+N`。未显式设置 `size` 时，`picture` 的缩略图取当前 `row-height` 减去单元格上下各 8px 内边距（最小 20px），跟随行高而不是反过来把行撑高；显式 `size` 优先。
 
 头像列可通过 `setupDisguise({ fetchAllUserData, userLookupFields: { createBy: 'userName', updateBy: 'userName' } })` 注入共享用户数据源，按当前列值自动查询用户，无需逐列写查询回调；未配置映射的列仍读取整行用户字段。显式 `cellProps` 优先，关联用户缺失时显示原始账号，详见[用户数据注入与缓存刷新](../../../docs/guide/runtime.md#头像列用户数据)。
 
@@ -176,6 +176,8 @@ const columns = [
 ```
 
 列表超过指定条数时可以折叠。设置 `type: 'listExpand'`，单元格值可以是字符串数组或对象数组。超过 `cellProps.max`（默认 2）条时只显示前面几条，并出现「查看全部 N 个{unit}」，点击后展开整行，再点「收起」收回。
+
+含 `listExpand` 列时行高改为按内容测量，`row-height` 只作为估算值。内置单元格是异步组件、字典要等接口返回，内容常在首次测量之后才撑开，所以列宽、可见列、行高变化或行内容撑高后表格会换 row key 让行重新挂载重量一次，避免内容超出行高被裁掉。
 
 ```ts
 const columns: ColumnsItem[] = [

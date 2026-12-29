@@ -4,6 +4,8 @@
 
 抽屉里可以放下所有表单控件：输入、选择、上传、富文本、多语言翻译、插槽和自定义组件。顶部全屏、分区锚点和底部操作栏都是抽屉自己的能力。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_7-drawerformpage-受控组件与命令式两种写法)。同一个抽屉的两种写法：受控组件形态（`v-model` + `v-model:form-values` + `mode` + 实例方法）与 `useDrawerFormPage` 命令式形态（`api.open()` / `setValues()` / `setState()`），并演示 `#header`、`#footer`、默认插槽接管与「提交失败保持打开」。
+
 <script setup>
 import Basic from './demos/drawer-form-page-basic.vue'
 import basicSource from './demos/drawer-form-page-basic.vue?raw'

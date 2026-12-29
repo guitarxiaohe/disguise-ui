@@ -2,6 +2,8 @@
 
 用一份纯数据的 schema 描述表单。组件负责渲染控件、生成校验规则、处理只读态与字段联动。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_6-schemaform-全部字段类型与联动)。一个可切换 `mode` / `columns` / `labelPosition` / `underline` 的演练场：17 种 `type` 加 `group`，`hidden` / `disabled` / `required` / `options` / `props` 的函数形态，跨字段与异步校验，`component` 覆盖内置控件（输入元、存分）与非标准 v-model 协议。
+
 <script setup>
 import Basic from './demos/schema-form-basic.vue'
 import basicSource from './demos/schema-form-basic.vue?raw'

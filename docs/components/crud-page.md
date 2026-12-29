@@ -2,6 +2,8 @@
 
 `CrudPage` 使用一份字段元数据，同时生成搜索表单、`TableEntity` 和 `DrawerFormPage`。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_1-crudpage-一页搞定搜索、表格与抽屉)。商品管理主页：一份 `fields` 驱动搜索 / 表格 / 抽屉三侧，含 `pushToolbarActions` 的 label 与 component 两种形态、`pushActions` 的行级 `show`、`exportConfig.onExport` 按勾选范围导出、`resolveFormValues` 的详情补拉，以及字段插槽与列插槽。
+
 <script setup>
 import Basic from './demos/crud-page-basic.vue'
 import source from './demos/crud-page-basic.vue?raw'
@@ -67,6 +69,8 @@ const mockFile = { name: 'mock.ts', source: mockSource }
 | `search: true`  | 复用字段配置生成搜索项；只有**顶层字段**参与搜索                                                               |
 | `search: 对象`  | 覆盖搜索项配置（`label`、`hidden`、`required`、`props`、`options` 等），未列入搜索配置的键会合并进控件 `props` |
 | `type: 'group'` | 只用于表单和搜索，不会生成表格列；分组配置 `search: true` 后组内子字段整体进入搜索区                           |
+
+`translateConfig`（多语言页签和翻译工具条）只作用于抽屉表单：搜索值是单个关键字，`search: true` 不会把它带进搜索区。
 
 `hidden`、`disabled`、`required`、`options` 和 `props` 都可以是函数，读取当前 `mode` 和 `values`。
 

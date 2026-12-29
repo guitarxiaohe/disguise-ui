@@ -1,3 +1,4 @@
+import type { AsyncSelectFetchParams } from '@/components/async-select/async-select.type';
 import type { FormItemRule } from 'element-plus';
 
 import type {
@@ -9,6 +10,13 @@ import type {
 } from './schema-form.type';
 
 import { $t as t } from '@/runtime/i18n';
+
+/** 本地候选行，static 与 dict 选项都收敛到这个结构 */
+export type LocalOptionRow = {
+  flag?: string;
+  label: string;
+  value: number | string;
+};
 
 /** 选择类控件的提示语与校验时机与输入类不同 */
 const CHOICE_TYPES = new Set([
@@ -28,6 +36,36 @@ const CHOICE_TYPES = new Set([
 
 export function isChoiceField(field: ResolvedField) {
   return CHOICE_TYPES.has(field.type);
+}
+
+/**
+ * static / dict 选项的本地取数。回显补全带上 selectedValues 时必须按值命中，
+ * 只返回首页会让落在首页之外的已选项永远解析不到 label，只能显示原始值。
+ */
+export function queryLocalOptions(
+  rows: LocalOptionRow[],
+  params: AsyncSelectFetchParams,
+): { items: LocalOptionRow[]; total: number } {
+  const selected = params.selectedValues;
+  if (selected?.length) {
+    const wanted = new Set(selected.map((value) => String(value)));
+    const items = rows.filter((row) => wanted.has(String(row.value)));
+    return { items, total: items.length };
+  }
+
+  const keyword = params.keyword?.trim().toLowerCase();
+  const matched = keyword
+    ? rows.filter(
+        (row) =>
+          row.label.toLowerCase().includes(keyword) ||
+          String(row.value).toLowerCase().includes(keyword),
+      )
+    : rows;
+  const start = (params.page - 1) * params.per_page;
+  return {
+    items: matched.slice(start, start + params.per_page),
+    total: matched.length,
+  };
 }
 
 export function isGroup(entry: ResolvedEntry): entry is ResolvedGroup {

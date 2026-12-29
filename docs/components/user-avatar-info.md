@@ -4,6 +4,8 @@
 
 头像角标、姓名配色和详情抽屉的样式随 `disguise-ui/style.css` 发布。引入组件库样式及 Element Plus 样式后，本组件无需宿主额外配置 Tailwind 扫描。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_4-权限码与在线状态)。共享的 `userOnline` ID 集合改一次、页面上所有头像同步刷新；§12 另有 `#drawer-avatar` / `#drawer-name` / 默认插槽、局部 `drawer-fields` 覆盖全局配置、`openDrawer()` 与 `v-model:drawer-visible` 两种打开方式。
+
 <script setup>
 import Basic from './demos/user-avatar-info-basic.vue'
 import source from './demos/user-avatar-info-basic.vue?raw'

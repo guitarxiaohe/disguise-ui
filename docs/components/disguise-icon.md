@@ -2,9 +2,13 @@
 
 把图标字体类名拼成 `disguiseicon-{icon}`。组件本身不包含字体文件。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_12-dicttag-imagesview-basecard-disguiseicon)。同一个图标分别用默认前缀与 `class-name`，对照 `disguiseicon-search` 和 `my-icon-search` 两种类名结果。
+
 <script setup>
 import Basic from './demos/disguise-icon-basic.vue'
 import source from './demos/disguise-icon-basic.vue?raw'
+import Prefix from './demos/disguise-icon-prefix.vue'
+import prefixSource from './demos/disguise-icon-prefix.vue?raw'
 </script>
 
 ## 基础用法
@@ -16,6 +20,16 @@ import source from './demos/disguise-icon-basic.vue?raw'
 </ClientOnly>
 
 使用方需要自己引入对应的 iconfont 样式。需要改颜色、尺寸时直接传 `style` 或原生属性。
+
+## 前缀与透传
+
+示例把渲染后的真实 `class` 读出来展示，这样即使没引入字体也能确认拼接结果；最后一行给图标绑了点击监听，由 `ElIcon` 接收。
+
+<ClientOnly>
+  <DemoBlock :source="prefixSource" source-name="disguise-icon-prefix.vue">
+    <Prefix />
+  </DemoBlock>
+</ClientOnly>
 
 ## Props
 

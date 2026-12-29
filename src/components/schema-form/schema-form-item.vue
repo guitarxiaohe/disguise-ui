@@ -30,7 +30,11 @@ import FileCell from '../table-entity/cells/file-cell.vue';
 import PictureCell from '../table-entity/cells/picture-cell.vue';
 import ReadonlyText from './readonly-text.vue';
 import { resolveSchemaFormComponent } from './schema-form-registry';
-import { resolvePlaceholder, resolveRules } from './schema-form.util';
+import {
+  queryLocalOptions,
+  resolvePlaceholder,
+  resolveRules,
+} from './schema-form.util';
 import TranslateField from './translate-field.vue';
 import { resolveTranslateRules } from './translate-validation';
 import { useFieldOptions } from './use-field-options';
@@ -300,30 +304,13 @@ function fetchEntity(params: AsyncSelectFetchParams) {
 }
 
 /** static / dict 选项在本地分页与搜索，供 AsyncSelect 使用 */
-function fetchStaticOptions(params: {
-  keyword?: string;
-  page: number;
-  per_page: number;
-}) {
-  let items = options.value.map((option) => ({
+function fetchStaticOptions(params: AsyncSelectFetchParams) {
+  const rows = options.value.map((option) => ({
     label: option.label,
     value: option.value,
     ...(option.flag ? { flag: option.flag } : {}),
   }));
-  const keyword = params.keyword?.trim();
-  if (keyword) {
-    const lower = keyword.toLowerCase();
-    items = items.filter(
-      (item) =>
-        String(item.label).toLowerCase().includes(lower) ||
-        String(item.value).toLowerCase().includes(lower),
-    );
-  }
-  const start = (params.page - 1) * params.per_page;
-  return Promise.resolve({
-    items: items.slice(start, start + params.per_page),
-    total: items.length,
-  });
+  return Promise.resolve(queryLocalOptions(rows, params));
 }
 </script>
 
@@ -490,6 +477,7 @@ function fetchStaticOptions(params: {
       :placeholder="placeholder"
       :disabled="disabled"
       :fetcher="fetchStaticOptions"
+      :options="options"
       label-key="label"
       value-key="value"
       v-bind="resolvedProps"

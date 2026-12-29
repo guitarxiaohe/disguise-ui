@@ -2,6 +2,8 @@
 
 单图或多图上传，支持上传前裁剪、最终像素尺寸限制、格式与文件大小校验以及自定义展示插槽。实际上传走 `setupDisguise({ uploadFile })`，文档站里会生成本地预览地址。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_9-上传家族-值形态、状态与失败重试)。四种值形态（`string` / 逗号串 / `string[]` / `AttachmentData[]`）、`crop` + `dimensions` + `baseFolder`、多图拖拽排序写回 `v-model`，以及 `errorMessage` / `selected` / `showPreview` 等状态开关；mock 上传按 10/42/76/100 推进进度，文件名以 `fail` 开头必定失败。
+
 <script setup>
 import Basic from './demos/picture-upload-basic.vue'
 import source from './demos/picture-upload-basic.vue?raw'

@@ -2,9 +2,15 @@
 
 带分页搜索的下拉框，右侧按钮可打开弹窗列表。选项可以来自 `fetcher`、静态 `options` 或 `dictCode`。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_8-asyncselect-与-dialoglist-远程选人选供应商)。滚动翻页 + 关键字远程搜索 + 回显时的 `selectedValues` 补拉、`entityKey` 复用注册实体、`options` 本地选项的 `flag` / `subtitle`、`dict-code` 取字典，以及实例上的 `reload()` 与 `allItems`。
+
 <script setup>
 import Basic from './demos/async-select-basic.vue'
 import source from './demos/async-select-basic.vue?raw'
+import Remote from './demos/async-select-remote.vue'
+import remoteSource from './demos/async-select-remote.vue?raw'
+import LocalOptions from './demos/async-select-options.vue'
+import localOptionsSource from './demos/async-select-options.vue?raw'
 </script>
 
 ## 基础用法
@@ -16,6 +22,32 @@ import source from './demos/async-select-basic.vue?raw'
 </ClientOnly>
 
 远程数据优先通过 `registerEntity` 注册，表单字段里写 `apiOptions.entityKey` 即可。独立使用时把实体上的 `fetch` 传给 `fetcher`。
+
+## 远程分页与弹窗选择
+
+`fetcher` + `columns` 同时启用下拉滚动翻页和右侧的弹窗列表按钮。这里的初始值不在第一页，展开或打开弹窗时组件会带上 `selectedValues` 补拉这些记录用于回显。下方的按钮演示实例上的 `reload()` 与 `allItems`。
+
+<ClientOnly>
+  <DemoBlock :source="remoteSource" source-name="async-select-remote.vue">
+    <Remote />
+    <template #description>
+      展开下拉并滚到底会追加下一页；累计请求数随翻页增长，说明数据是按页取而不是一次拉全量。
+    </template>
+  </DemoBlock>
+</ClientOnly>
+
+## 本地选项与禁用
+
+传 `options` 时不走远程：`label` / `value` 缺省字段名可用 `labelKey`、`valueKey` 改，副标题由 `subtitleKey` 指定字段，`flag` 固定取选项上的同名字段。
+
+<ClientOnly>
+  <DemoBlock :source="localOptionsSource" source-name="async-select-options.vue">
+    <LocalOptions />
+    <template #description>
+      开关控制 `disabled`；`@change` 除了值还会回传选中行，可直接取行上的其他字段。
+    </template>
+  </DemoBlock>
+</ClientOnly>
 
 ## Props
 

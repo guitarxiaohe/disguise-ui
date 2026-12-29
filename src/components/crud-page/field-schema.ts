@@ -29,7 +29,6 @@ const SEARCH_FIELD_KEYS = new Set([
   'rules',
   'span',
   'tip',
-  'translateConfig',
   'type',
 ]);
 
@@ -74,6 +73,9 @@ export function resolveSearchField(
 ): null | SearchFormItem {
   const { form: _form, search, table: _table, ...base } = field;
   if (!search) return null;
+  // 多语言编辑只在表单侧有意义：查询值应是单个关键字，
+  // 带上 translateConfig 会让搜索区渲染语言页签和翻译工具条。
+  if ('translateConfig' in base) delete base.translateConfig;
   const override = typeof search === 'object' ? search : {};
   const fieldConfig = Object.fromEntries(
     Object.entries(override).filter(([key]) => SEARCH_FIELD_KEYS.has(key)),

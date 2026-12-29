@@ -2,9 +2,13 @@
 
 更轻量的单图上传，适合头像、封面等只需要 URL 字符串的场景。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_9-上传家族-值形态、状态与失败重试)。「附件与头像」标签页里与 FileUpload 并排出现，用来对比两者的差异：ImageUpload 的值只有 `string`，没有多图、裁剪与进度百分比。
+
 <script setup>
 import Basic from './demos/image-upload-basic.vue'
 import source from './demos/image-upload-basic.vue?raw'
+import States from './demos/image-upload-states.vue'
+import statesSource from './demos/image-upload-states.vue?raw'
 </script>
 
 ## 基础用法
@@ -16,6 +20,16 @@ import source from './demos/image-upload-basic.vue?raw'
 </ClientOnly>
 
 上传成功后自动写入图片 URL，点删除按钮清空；类型或大小校验不通过时用 ElMessage 提示。悬停已上传图片可预览、删除。
+
+## 尺寸、类型与禁用
+
+三个实例分别用 SVG 数据地址回显、把 `accept` 收窄到只有 PNG（`image/svg+xml` 会被拒），以及用 `width` / `height` 改成非正方形预览框。开关控制 `disabled`。
+
+<ClientOnly>
+  <DemoBlock :source="statesSource" source-name="image-upload-states.vue">
+    <States />
+  </DemoBlock>
+</ClientOnly>
 
 ## Props
 

@@ -63,6 +63,7 @@ export default defineConfig({
           items: [
             { text: '组件总览', link: '/components/overview' },
             { text: '完整 API', link: '/components/api-reference' },
+            { text: '完整业务场景', link: '/components/full-scenario' },
           ],
         },
         {

@@ -31,6 +31,8 @@ export type ColumnSlotListExpand = {
   expandedKeys: Set<string>;
   onToggle: (key: string) => void;
   rowKey: string;
+  /** 当前生效的行高，用于让缩略图按行高缩放而不是反过来撑高行 */
+  getRowHeight?: () => number;
 };
 
 const { resolveImageUrl } = useImageUrl();
@@ -53,6 +55,20 @@ function toPictureUrls(value: unknown): string[] {
     )
     .map((item) => resolveImageUrl(item))
     .filter(Boolean);
+}
+
+/**
+ * 未显式指定尺寸时，让缩略图按行高缩放：单元格上下各留 8px，
+ * 否则默认 80px 的图会把行撑高、或在行高较小时被裁掉。
+ */
+function resolvePictureSize(
+  cellProps: Record<string, any>,
+  rowHeight?: number,
+): Record<string, any> {
+  const imageListProps = cellProps.imageListProps ?? {};
+  const explicit = imageListProps.size ?? cellProps.size;
+  if (explicit != null || !rowHeight) return imageListProps;
+  return { ...imageListProps, size: Math.max(20, rowHeight - 16) };
 }
 
 const isFiles = (value: any) => {
@@ -111,6 +127,10 @@ function renderBuiltinCell(
         ...cellProps,
         urls: toPictureUrls(value),
         maxPreviewCount,
+        imageListProps: resolvePictureSize(
+          cellProps,
+          listExpand?.getRowHeight?.(),
+        ),
       });
     }
     case 'price': {

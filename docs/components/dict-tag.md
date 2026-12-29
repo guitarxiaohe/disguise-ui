@@ -2,9 +2,13 @@
 
 按字典编码把原始值渲染成彩色标签。字典数据来自 `setupDisguise({ fetchAllDictData })`。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_12-dicttag-imagesview-basecard-disguiseicon)。一组对照：语义色与字典项 `cssClass` 自定义色、`dict-type` 别名写法、数字型 `value`、匹配不到字典回退原始值、空值显示 `--`，以及 `label` / `color` 覆盖。
+
 <script setup>
 import Basic from './demos/dict-tag-basic.vue'
 import source from './demos/dict-tag-basic.vue?raw'
+import Modes from './demos/dict-tag-modes.vue'
+import modesSource from './demos/dict-tag-modes.vue?raw'
 </script>
 
 ## 基础用法
@@ -16,6 +20,16 @@ import source from './demos/dict-tag-basic.vue?raw'
 </ClientOnly>
 
 未匹配到字典项时显示原始值。也可以直接传 `label` 和 `color`。
+
+## 取值与配色
+
+切换下拉可以看到数字、字符串、未匹配和空值四种结果；下面的行演示 `dict-type` 别名、字符串型字典编码（`sys_job`）、以及 `color` 传语义名或任意 CSS 颜色。
+
+<ClientOnly>
+  <DemoBlock :source="modesSource" source-name="dict-tag-modes.vue">
+    <Modes />
+  </DemoBlock>
+</ClientOnly>
 
 ## Props
 

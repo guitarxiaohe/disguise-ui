@@ -2,6 +2,8 @@
 
 基于 `SchemaForm` 的查询表单，带折叠、重置和查询按钮。`CrudPage` 内部默认使用它。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_5-searchform-折叠、联动与外部驱动)。超过 `columns × collapsedRows` 才出现折叠按钮、`hidden` 函数控制字段显隐、选择类控件改值即自动搜索，以及 `showActions: false` 时由外部调用 `search()` / `reset()` / `getValues()`。
+
 <script setup>
 import Basic from './demos/search-form-basic.vue'
 import source from './demos/search-form-basic.vue?raw'

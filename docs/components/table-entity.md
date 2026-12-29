@@ -2,6 +2,8 @@
 
 基于 Element Plus `ElTableV2` 封装的虚拟化表格，支持选择、分页、树形、操作列和内置单元格。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_2-tableentity-选择、持久化与单元格)。§2 演示受控选择（`:selected-keys` + `setSelectedKeys()` / `getSelectedCount()`）、`storage-key` 持久化列设置、函数形态的 `cellProps` 与 `#nameCol` 列插槽；§3 是 `tree` + `v-model:expanded-row-keys` 的受控展开与同级拖拽排序、`tree-children-key`；§4 是 `permission-code` 实时收回权限码。
+
 <script setup>
 import Basic from './demos/table-entity-basic.vue'
 import basicSource from './demos/table-entity-basic.vue?raw'
@@ -41,11 +43,13 @@ const mockFile = { name: 'mock.ts', source: mockSource }
 | type         | 说明                                                                                                                                            |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dict`       | 配合 `dictCode` 展示字典标签                                                                                                                    |
-| `picture`    | 缩略图，点击预览，底层是 [ImagesView](/components/images-view)                                                                                  |
+| `picture`    | 缩略图，点击预览，底层是 [ImagesView](/components/images-view)；未指定 `size` 时按 `row-height` 缩放，不会反过来撑高行                          |
 | `file`       | 附件图标                                                                                                                                        |
 | `avatar`     | 注入 `userLookupFields` 后按列值查询用户；其余读取行内用户字段。字段同 [UserAvatarInfo](/components/user-avatar-info) props，`cellProps` 可覆盖 |
 | `listExpand` | 超过条数后折叠，条数 / 单位通过 `cellProps`（`max`、`unit`、`labelKey`、`html`）配置                                                            |
 | `price`      | 价格数值红色展示，可带划线原价；`cellProps` 支持 `unit`、`toFixed`、`style`、`oldPrice`（行内原价字段名）、`oldPriceStyle`                      |
+
+含 `listExpand` 列时行高改为按内容测量，`row-height` 变成估算值。内置单元格是异步渲染的，字典、图片、附件的内容常在首次测量之后才撑开，因此列宽、可见列、行高变化或行内容撑高后表格会重新量一次行高，避免内容超出行高被裁掉。
 
 ## 树形拖动排序
 
@@ -171,23 +175,23 @@ setupDisguise({
 
 `columns` 的每一项在 ElTable 列配置（`title`、`key`、`align`、`fixed`、`cellRenderer`、`headerCellRenderer` 等）基础上扩展以下字段：
 
-| 名称              | 类型                                                                                 | 默认值   | 说明                                                                                   |
-| ----------------- | ------------------------------------------------------------------------------------ | -------- | -------------------------------------------------------------------------------------- |
-| `width`           | `number`                                                                             | `120`    | 列宽；不传时按 120 计算并自动补满容器宽度                                              |
-| `dataKey`         | `string`                                                                             | —        | 单元格取值字段（ElTableV2 命名）                                                       |
-| `dataIndex`       | `string`                                                                             | —        | `dataKey` 的兼容别名，二者取其一即可                                                   |
-| `headerAlign`     | `'left' \| 'center' \| 'right'`                                                      | `'left'` | 表头对齐方式                                                                           |
-| `align`           | `'left' \| 'center' \| 'right'`                                                      | `'left'` | 单元格内容水平对齐方式                                                                 |
-| `verticalAlign`   | `'top' \| 'center' \| 'bottom'`                                                      | —        | 单元格内容垂直对齐方式                                                                 |
-| `type`            | `TableEntityCellType`                                                                | —        | 内置单元格类型，取值见「内置单元格」章节                                               |
-| `dictCode`        | `string`                                                                             | —        | 字典编码，`type: 'dict'` 时使用                                                        |
-| `dictType`        | `string`                                                                             | —        | 同 `dictCode`，兼容 dict-tag 的旧命名                                                  |
-| `maxPreviewCount` | `number`                                                                             | `3`      | `picture` / `file` 最多展示数量，超出显示 `+N`                                         |
-| `cellProps`       | `Record<string, any>` \| `({ row, value, rowIndex, column }) => Record<string, any>` | `{}`     | 内置单元格透传属性，`picture` 会继续传给 ImagesView；函数形式可按当前行数据返回配置    |
-| `props`           | 同 `cellProps`                                                                       | `{}`     | 同 `cellProps`，兼容写法                                                               |
-| `sortable`        | `boolean`                                                                            | `false`  | 允许点击表头触发服务端排序                                                             |
-| `sortOrder`       | `'asc' \| 'desc'`                                                                    | —        | 初始排序方向；设置后该列表头也可点击排序                                               |
-| `valueType`       | `'date' \| 'datetime'`                                                               | —        | 按日期格式化展示（`YYYY-MM-DD` / 含时分秒）；字段为空时回退常见的创建 / 更新时间字段名 |
+| 名称              | 类型                                                                                 | 默认值   | 说明                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------- |
+| `width`           | `number`                                                                             | `120`    | 列宽；不传时按 120 计算并自动补满容器宽度                                                                           |
+| `dataKey`         | `string`                                                                             | —        | 单元格取值字段（ElTableV2 命名）                                                                                    |
+| `dataIndex`       | `string`                                                                             | —        | `dataKey` 的兼容别名，二者取其一即可                                                                                |
+| `headerAlign`     | `'left' \| 'center' \| 'right'`                                                      | `'left'` | 表头对齐方式                                                                                                        |
+| `align`           | `'left' \| 'center' \| 'right'`                                                      | `'left'` | 单元格内容水平对齐方式                                                                                              |
+| `verticalAlign`   | `'top' \| 'center' \| 'bottom'`                                                      | —        | 单元格内容垂直对齐方式                                                                                              |
+| `type`            | `TableEntityCellType`                                                                | —        | 内置单元格类型，取值见「内置单元格」章节                                                                            |
+| `dictCode`        | `string`                                                                             | —        | 字典编码，`type: 'dict'` 时使用                                                                                     |
+| `dictType`        | `string`                                                                             | —        | 同 `dictCode`，兼容 dict-tag 的旧命名                                                                               |
+| `maxPreviewCount` | `number`                                                                             | `3`      | `picture` / `file` 最多展示数量，超出显示 `+N`                                                                      |
+| `cellProps`       | `Record<string, any>` \| `({ row, value, rowIndex, column }) => Record<string, any>` | `{}`     | 内置单元格透传属性，`picture` 会继续传给 ImagesView（`size`、`maxStack`、`offset`）；函数形式可按当前行数据返回配置 |
+| `props`           | 同 `cellProps`                                                                       | `{}`     | 同 `cellProps`，兼容写法                                                                                            |
+| `sortable`        | `boolean`                                                                            | `false`  | 允许点击表头触发服务端排序                                                                                          |
+| `sortOrder`       | `'asc' \| 'desc'`                                                                    | —        | 初始排序方向；设置后该列表头也可点击排序                                                                            |
+| `valueType`       | `'date' \| 'datetime'`                                                               | —        | 按日期格式化展示（`YYYY-MM-DD` / 含时分秒）；字段为空时回退常见的创建 / 更新时间字段名                              |
 
 ## Events
 

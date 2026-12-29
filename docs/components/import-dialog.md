@@ -2,6 +2,8 @@
 
 Excel / CSV 导入弹窗，包含上传、预览、字段映射和结果反馈。`CrudPage` 传入 `importUrl` 后会自动使用它。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_11-importdialog-自定义流程与接口直传)。两条链路各一份弹窗：`parseFile` + `submitImport` 的自定义流程（可 `skipSteps` 跳过确认数据或字段映射、`onProgress` 推进度、返回部分失败看明细表）与只给 `api` 的接口直传（无步骤条，走注入的 `request`），另有 `tips`、`accept`、`maxSize`、`resetOnClose`、`uploadProps` 与全部事件日志。
+
 <script setup>
 import Basic from './demos/import-dialog-basic.vue'
 import source from './demos/import-dialog-basic.vue?raw'

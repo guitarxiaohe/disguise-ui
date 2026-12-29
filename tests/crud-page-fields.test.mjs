@@ -205,3 +205,24 @@ test('CrudPageField contextually types all props callbacks, including cascader p
     }),
   );
 });
+
+test('search fields drop translateConfig so the query stays a single keyword', () => {
+  const translated = {
+    prop: 'name',
+    label: '名称',
+    type: 'text',
+    translateConfig: { layout: 'tabs' },
+    search: true,
+    form: true,
+  };
+  assert.equal(resolveSearchField(translated).translateConfig, undefined);
+  assert.deepEqual(
+    resolveFormField(translated).translateConfig,
+    translated.translateConfig,
+  );
+  assert.equal(
+    resolveSearchField({ ...translated, search: { type: 'text' } })
+      .translateConfig,
+    undefined,
+  );
+});

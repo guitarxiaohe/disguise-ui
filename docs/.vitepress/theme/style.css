@@ -47,6 +47,15 @@
   max-width: 1080px !important;
 }
 
+/* 场景页整页都是宽表格和抽屉，1080px 会把列挤窄，这里按页放开宽度。 */
+.Layout.docs-wide {
+  --vp-layout-max-width: 1840px;
+}
+
+.Layout.docs-wide .VPDoc .content {
+  max-width: 100% !important;
+}
+
 .vp-doc table {
   display: table;
   width: 100%;

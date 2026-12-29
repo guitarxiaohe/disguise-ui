@@ -2,6 +2,8 @@
 
 基于 Tiptap 的编辑器，支持字体、字号、标题、对齐、颜色、链接、表格和图片。
 
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#_10-richtexteditor-详情编辑与图片操作)。独立编辑器 + 自定义工具栏：按钮形态（`icon` / `order` / 函数式 `visible` / `disabled`）与组件形态（收到 `context` 与 `disabled`），并覆盖图片拖拽缩放、精确宽高，以及上传失败后保留原位提供「重试 / 删除」。
+
 <script setup>
 import Basic from './demos/rich-text-editor-basic.vue'
 import source from './demos/rich-text-editor-basic.vue?raw'

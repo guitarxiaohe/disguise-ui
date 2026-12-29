@@ -15,6 +15,8 @@ import type {
 import {
   computed,
   h,
+  onBeforeUnmount,
+  onMounted,
   reactive,
   ref,
   resolveDirective,
@@ -253,6 +255,8 @@ const businessColumns = computed(() =>
     expandedKeys: listExpandedKeys.value,
     onToggle: toggleListExpand,
     rowKey: props.rowKey ?? 'id',
+    // rowHeight 来自下方的 useTablePersistence，单元格渲染时才读取。
+    getRowHeight: () => rowHeight.value,
   }),
 );
 
@@ -360,6 +364,85 @@ const resizedBusinessColumns = computed(() => {
   );
 });
 
+/**
+ * ElTableV2 只在行挂载那一刻量一次高度。内置单元格（图片、附件、头像）是异步组件、
+ * 字典要等接口回来，内容常在量完之后才撑开，行高就停在估算值上把内容裁掉；列宽和可见列
+ * 变化后文本换行数也变了。两种情况都换 row key 让行重新挂载，按新内容重量一次。
+ */
+const REMEASURE_DEBOUNCE = 120;
+const MAX_REMEASURE_BUMPS = 4;
+
+const measureGeneration = ref(0);
+let remeasureTimer: ReturnType<typeof setTimeout> | undefined;
+let remeasureObserver: MutationObserver | undefined;
+let remeasureBumps = 0;
+
+const rowMeasureSignature = computed(() =>
+  [
+    resolvedTableWidth.value,
+    rowHeight.value,
+    resizedBusinessColumns.value
+      .map(
+        (column) =>
+          `${String(column.key ?? column.dataKey)}:${column.width ?? 0}`,
+      )
+      .join('|'),
+  ].join('#'),
+);
+
+/** 行内容比行本身高，说明上一次量早了。 */
+function hasRowOverflow() {
+  const root = tableViewportRef.value;
+  if (!root) return false;
+  return Array.from(
+    root.querySelectorAll<HTMLElement>('.el-table-v2__body .el-table-v2__row'),
+  ).some((row) => {
+    const needed = Math.max(
+      0,
+      ...Array.from(
+        row.querySelectorAll<HTMLElement>('.el-table-v2__row-cell'),
+      ).map((cell) => cell.scrollHeight),
+    );
+    return needed > row.getBoundingClientRect().height + 1;
+  });
+}
+
+function scheduleRemeasure() {
+  if (!listExpandEnabled.value) return;
+  if (remeasureTimer) clearTimeout(remeasureTimer);
+  remeasureTimer = setTimeout(() => {
+    remeasureTimer = undefined;
+    if (remeasureBumps >= MAX_REMEASURE_BUMPS || !hasRowOverflow()) return;
+    measureGeneration.value += 1;
+    remeasureBumps += 1;
+  }, REMEASURE_DEBOUNCE);
+}
+
+function resetRemeasureBudget() {
+  remeasureBumps = 0;
+  scheduleRemeasure();
+}
+
+watch(rowMeasureSignature, resetRemeasureBudget);
+watch(() => dataList.value.length, resetRemeasureBudget);
+
+onMounted(() => {
+  if (typeof MutationObserver === 'undefined') return;
+  remeasureObserver = new MutationObserver(scheduleRemeasure);
+  if (tableViewportRef.value) {
+    remeasureObserver.observe(tableViewportRef.value, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }
+});
+
+onBeforeUnmount(() => {
+  if (remeasureTimer) clearTimeout(remeasureTimer);
+  remeasureObserver?.disconnect();
+});
+
 const resolvedExpandColumnKey = computed(() => {
   if (!props.tree) return undefined;
   if (props.expandColumnKey) return props.expandColumnKey;
@@ -399,7 +482,7 @@ function withListExpandMeasureKey(
       .join('');
     const next: Record<string, any> = {
       ...row,
-      __measureKey: `${row[rowKey]}:${flags}`,
+      __measureKey: `${row[rowKey]}:${flags}:${measureGeneration.value}`,
     };
     if (Array.isArray(row[childrenKey])) {
       next[childrenKey] = withListExpandMeasureKey(row[childrenKey]);
@@ -408,7 +491,7 @@ function withListExpandMeasureKey(
   });
 }
 
-/** 折叠状态变化后换行 key，让虚拟表格按新内容重新量行高 */
+/** 折叠状态或布局变化后换行 key，让虚拟表格按新内容重新量行高 */
 const renderedTableData = computed(() =>
   listExpandEnabled.value
     ? withListExpandMeasureKey(tableData.value)
