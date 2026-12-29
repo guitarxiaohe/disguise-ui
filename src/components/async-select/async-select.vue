@@ -7,11 +7,12 @@ import type {
   SelectVal,
 } from './async-select.type';
 
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, useAttrs, useId, watch } from 'vue';
 
 import moreDotIcon from '@/assets/svgs/more-dot.svg';
 import DialogList from '@/components/dialog-list/index.vue';
 import { useDictData } from '@/composables/use-dict-data';
+import { Loading } from '@element-plus/icons-vue';
 import { ElIcon, ElSelectV2 } from 'element-plus';
 
 import { $t as t } from '@/runtime/i18n';
@@ -100,6 +101,9 @@ const resolvedLabelKey = computed(() => {
 const allItems = ref<Record<string, any>[]>([]);
 const selectedOpts = ref<Opt[]>([]);
 const currentPage = ref(0);
+/** 第一页加载中：此时列表本来就是空的，可以交给 ElSelectV2 显示整表加载态。 */
+const loadingFirst = ref(false);
+/** 追加页加载中：绝不能透传给 ElSelectV2 的 loading，否则下拉列表会被整块卸载。 */
 const loadingMore = ref(false);
 const hasMore = ref(true);
 const searchKeyword = ref('');
@@ -107,6 +111,16 @@ const dropdownOpen = ref(false);
 const isAsync = computed(() => typeof props.fetcher === 'function');
 const firstPageRequests = new Map<string, Promise<void>>();
 let loadedFirstPageKey: null | string = null;
+
+/** 下拉浮层被传送到 body，用实例级类名定位本实例的虚拟列表滚动容器。 */
+const popperScope = `async-select-${useId()}`;
+const attrs = useAttrs();
+const popperClass = computed(() => {
+  const incoming = attrs['popper-class'] ?? attrs.popperClass;
+  return typeof incoming === 'string' && incoming
+    ? `${popperScope} ${incoming}`
+    : popperScope;
+});
 
 const innerValue = computed<SelectVal>({
   get: () => props.modelValue,
@@ -206,6 +220,29 @@ watch(
 
 /** ****************************** 懒加载分页 ********************************/
 
+function dropdownScrollEl(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    `.${popperScope} .el-select-dropdown__list`,
+  );
+}
+
+/**
+ * ElSelectV2 在 options 变化时会把下拉虚拟列表的 scrollTop 归零（useSelect 内
+ * watch(filteredOptions) → resetScrollTop），所以翻页追加后总被弹回顶部。这里记下
+ * 追加前的偏移，等那次归零在本次微任务队列里落地后再写回，位置就保持不变。
+ */
+function appendItems(items: Record<string, any>[]) {
+  const scrollEl = dropdownScrollEl();
+  const offset = scrollEl?.scrollTop ?? 0;
+  allItems.value.push(...items);
+  if (!scrollEl) return;
+  void nextTick(() => {
+    void nextTick(() => {
+      if (dropdownScrollEl() === scrollEl) scrollEl.scrollTop = offset;
+    });
+  });
+}
+
 async function loadFirstPage(force = false) {
   const keyword = searchKeyword.value || undefined;
   const requestKey = keyword ?? '';
@@ -234,8 +271,10 @@ async function loadFirstPage(force = false) {
   }
 }
 
-async function loadNextPage() {
-  if (loadingMore.value || !hasMore.value) return;
+async function loadNextPage(direction: 'bottom' | 'left' | 'right' | 'top') {
+  // 顶部触边同样会 emit end-reached，只有滚到底才是翻页。
+  if (direction !== 'bottom') return;
+  if (loadingFirst.value || loadingMore.value || !hasMore.value) return;
   await loadPage(currentPage.value + 1);
 }
 
@@ -244,7 +283,9 @@ async function loadPage(
   keyword = searchKeyword.value || undefined,
 ) {
   if (!props.fetcher) return;
-  loadingMore.value = true;
+  const isFirstPage = page === 1;
+  if (isFirstPage) loadingFirst.value = true;
+  else loadingMore.value = true;
   try {
     const result = await props.fetcher({
       page,
@@ -254,17 +295,18 @@ async function loadPage(
     // An older search must not replace the results for a newer keyword.
     if ((searchKeyword.value || undefined) !== keyword) return;
     const items = result.items ?? [];
-    if (page === 1) {
+    if (isFirstPage) {
       allItems.value = items;
     } else {
-      allItems.value.push(...items);
+      appendItems(items);
     }
     currentPage.value = page;
     // 远程数据源必须以接口返回的 total 判断是否还有下一页，避免最后一页
     // 恰好等于 perPage 时继续请求，也避免接口不足一页时提前停止。
     hasMore.value = page * props.perPage < Number(result.total ?? 0);
   } finally {
-    loadingMore.value = false;
+    if (isFirstPage) loadingFirst.value = false;
+    else loadingMore.value = false;
   }
 }
 
@@ -371,7 +413,7 @@ defineExpose({
       v-model="innerValue"
       class="async-select__select"
       :options="selectOptions"
-      :loading="loadingMore"
+      :loading="loadingFirst"
       :multiple="multiple"
       filterable
       clearable
@@ -391,6 +433,7 @@ defineExpose({
       :placeholder="computedPlaceholder"
       :disabled="disabled"
       v-bind="$attrs"
+      :popper-class="popperClass"
       @visible-change="onDropdownVisible"
       @end-reached="loadNextPage"
     >
@@ -427,6 +470,14 @@ defineExpose({
             {{ slotProps.item.label.subtitle }}
           </p>
         </div>
+      </template>
+      <template v-if="loadingMore" #footer>
+        <span class="async-select__loading-more">
+          <ElIcon class="is-loading" :size="13">
+            <Loading />
+          </ElIcon>
+          {{ t('components.asyncSelect.loading') }}
+        </span>
       </template>
     </ElSelectV2>
 
@@ -572,6 +623,15 @@ defineExpose({
 
 .async-select__option-desc {
   margin-top: 2px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.async-select__loading-more {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
   font-size: 12px;
   color: var(--color-text-secondary);
 }
