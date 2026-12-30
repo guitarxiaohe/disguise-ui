@@ -106,8 +106,38 @@
 
 .table-entity__pagination {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding-top: 12px;
+}
+
+/* 已选条数徽标：原来写的是 Tailwind 工具类，库产物里没有这些样式 */
+.table-entity__selected-count {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--el-color-primary-light-7);
+  border-radius: 999px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 5%);
+  transition:
+    color 0.2s,
+    background-color 0.2s,
+    border-color 0.2s;
+}
+
+.table-entity__selected-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--el-color-primary);
+  box-shadow: 0 0 0 3px var(--el-color-primary-light-8);
 }
 
 :deep(.sel-index) {

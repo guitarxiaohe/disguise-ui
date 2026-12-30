@@ -199,8 +199,14 @@ export function useRowDrag(options: RowDragOptions) {
     overIndex.value = null;
     document.removeEventListener('pointermove', onPointerMove);
     document.removeEventListener('pointerup', onPointerUp);
+    document.removeEventListener('pointercancel', onPointerCancel);
     document.body.style.cursor = previousCursor;
     document.body.style.userSelect = previousUserSelect;
+  }
+
+  /** 系统打断指针（触摸滚动、切窗口、右键菜单）时不会派发 pointerup，必须自己收尾。 */
+  function onPointerCancel() {
+    cleanup();
   }
 
   function onPointerMove(event: PointerEvent) {
@@ -279,6 +285,7 @@ export function useRowDrag(options: RowDragOptions) {
     document.body.style.userSelect = 'none';
     document.addEventListener('pointermove', onPointerMove);
     document.addEventListener('pointerup', onPointerUp);
+    document.addEventListener('pointercancel', onPointerCancel);
   }
 
   onUnmounted(cleanup);

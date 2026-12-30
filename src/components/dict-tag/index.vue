@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue';
 
-import { computed } from 'vue';
+import { computed, watchEffect } from 'vue';
 
 import { findDictValue, useDictData } from '@/composables/use-dict-data';
 
@@ -45,15 +45,45 @@ const dictCode = computed(() => props.code || props.dictType);
 const { items } = useDictData(dictCode);
 
 const matchedItem = computed(() => findDictValue(items.value, props.value));
+const isEmptyValue = computed(
+  () => props.value === null || props.value === undefined || props.value === '',
+);
+
+// 显式传入的空 label 要退回字典值，否则会渲染出空白标签
+const customLabel = computed(() => {
+  const label = props.label;
+  if (label === null || label === undefined) return '';
+  return typeof label === 'string' ? label.trim() : String(label);
+});
+
 const label = computed(
   () =>
-    props.label ??
-    matchedItem.value?.name ??
-    matchedItem.value?.dictLabel ??
-    (props.value === null || props.value === undefined || props.value === ''
-      ? '--'
-      : String(props.value)),
+    customLabel.value ||
+    matchedItem.value?.name ||
+    matchedItem.value?.dictLabel ||
+    (isEmptyValue.value ? '--' : String(props.value)),
 );
+
+/** 同一字典编码与取值只提示一次，避免表格逐行刷屏 */
+function readWarnedStore() {
+  const store = globalThis as { __disguiseDictTagWarned?: Set<string> };
+  return (store.__disguiseDictTagWarned ??= new Set<string>());
+}
+
+watchEffect(() => {
+  const code = dictCode.value;
+  // 字典还没加载完时不判定未知值
+  if (!code || isEmptyValue.value || items.value.length === 0) return;
+  if (matchedItem.value) return;
+
+  const warned = readWarnedStore();
+  const warnKey = `${code}:${String(props.value)}`;
+  if (warned.has(warnKey)) return;
+  warned.add(warnKey);
+  console.warn(
+    `[disguise-ui] dict "${code}" has no entry for value "${String(props.value)}"`,
+  );
+});
 const color = computed(() => {
   const value =
     props.color ?? matchedItem.value?.color ?? matchedItem.value?.cssClass;

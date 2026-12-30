@@ -1,4 +1,10 @@
-export { getEntity, paginateLocally, registerEntity } from './registry';
+export {
+  clearEntities,
+  getEntity,
+  paginateLocally,
+  registerEntity,
+  unregisterEntity,
+} from './registry';
 export type {
   EntityDefinition,
   EntityFetchParams,

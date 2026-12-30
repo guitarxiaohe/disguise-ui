@@ -1,8 +1,18 @@
 {
+  "collapseAll": "收起",
   "copy": "复制",
   "copied": "已复制",
-  "empty": "暂无",
+  "current": "当前",
+  "download": "下载",
+  "empty": "—",
+  "expandAll": "展开全文",
+  "loadFailed": "加载失败",
+  "preview": "预览",
   "requiredNote": "为必填项",
+  "requiredRows": "请至少添加一行{field}",
+  "translatedCount": "{translated}/{total} 已译",
+  "untranslated": "未翻译",
+  "untranslatedCount": "{count} 语言未译",
   "yes": "是",
   "no": "否"
 }

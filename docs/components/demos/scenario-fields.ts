@@ -5,6 +5,7 @@ import { Document } from '@element-plus/icons-vue';
 import {
   scenarioCategories,
   scenarioRegions,
+  scenarioUsers,
   scenarioWarehouses,
 } from '../../.vitepress/scenario/data';
 import { ScenarioWordCountTool } from './scenario-widgets';
@@ -346,12 +347,14 @@ export const scenarioFields: CrudPageItem[] = [
   {
     prop: 'auditor',
     label: '审核人',
-    type: 'async-select',
-    optionSource: 'dict',
-    dictCode: 'sys_job',
+    type: 'select',
+    // 值存的是 userName：表单候选取自用户表，表格列仍走 userLookupFields 取头像。
+    options: scenarioUsers.map((user) => ({
+      label: user.name,
+      value: user.userName,
+    })),
     search: false,
     table: { type: 'avatar', width: 150 },
-    // 表格列的头像来自 fetchAllUserData + userLookupFields 的字段映射。
     form: { props: { multiple: false } },
   },
   {

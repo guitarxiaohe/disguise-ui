@@ -4,7 +4,7 @@
 
 抽屉里可以放下所有表单控件：输入、选择、上传、富文本、多语言翻译、插槽和自定义组件。顶部全屏、分区锚点和底部操作栏都是抽屉自己的能力。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_7-drawerformpage-受控组件与命令式两种写法)。同一个抽屉的两种写法：受控组件形态（`v-model` + `v-model:form-values` + `mode` + 实例方法）与 `useDrawerFormPage` 命令式形态（`api.open()` / `setValues()` / `setState()`），并演示 `#header`、`#footer`、默认插槽接管与「提交失败保持打开」。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#drawer-form-page)。同一个抽屉的两种写法：受控组件形态（`v-model` + `v-model:form-values` + `mode` + 实例方法）与 `useDrawerFormPage` 命令式形态（`api.open()` / `setValues()` / `setState()`），并演示 `#header`、`#footer`、默认插槽接管与「提交失败保持打开」。
 
 <script setup>
 import Basic from './demos/drawer-form-page-basic.vue'
@@ -56,7 +56,7 @@ const schemaFile = { name: 'drawer-form-schema.ts', source: schemaSource }
 
 ## 新增、编辑与查看
 
-同一份 schema，打开时传入不同 `mode`。查看模式自动只读，提交按钮隐藏，列数固定为两列。
+同一份 schema，打开时传入不同 `mode`。查看模式把表头下方换成「面包屑 + 标题 + 锚点条」，内容区按描述列表呈现（文本、字典标签、图集与附件行、只读明细表），提交按钮隐藏；分区密度由抽屉宽度自己决定，`columns` 与 `normalColumns` 只影响新增/编辑态。查看态不渲染 `ElForm`，因此不会出现禁用控件与必填星号，溢出的文字统一省略号 + hover Tooltip。
 
 <ClientOnly>
   <DemoBlock :source="modesSource" source-name="drawer-form-page-modes.vue" :files="[schemaFile]">
@@ -105,15 +105,15 @@ api.open({ mode: 'view', title: '商品详情', values: row });
 
 ## 抽屉自身能力
 
-| 能力         | 怎么用                                                        |
-| ------------ | ------------------------------------------------------------- |
-| 打开 / 关闭  | `api.open(options)`、`api.close()`                            |
-| 全屏         | 默认显示按钮，或 `api.toggleFullscreen()`                     |
-| 分区导航     | 分组设置 `anchor: true`                                       |
-| 校验 / 取值  | `api.validate()`、`api.getValues()`、`api.setValues()`        |
-| 自定义底部   | `#footer="{ cancel, submit, submitting }"`                    |
-| 自定义字段   | `#字段prop`，参数为 `{ field, value, disabled, updateValue }` |
-| 提交中锁操作 | `submitting: true` 时禁用关闭和按钮                           |
+| 能力         | 怎么用                                                                      |
+| ------------ | --------------------------------------------------------------------------- |
+| 打开 / 关闭  | `api.open(options)`、`api.close()`                                          |
+| 全屏         | 默认显示按钮，或 `api.toggleFullscreen()`                                   |
+| 分区导航     | 分组设置 `anchor: true`                                                     |
+| 校验 / 取值  | `api.validate()`、`api.getValues()`、`api.setValues()`、`api.resetFields()` |
+| 自定义底部   | `#footer="{ cancel, submit, submitting }"`                                  |
+| 自定义字段   | `#字段prop`，参数为 `{ field, value, disabled, updateValue }`               |
+| 提交中锁操作 | `submitting: true` 时禁用关闭和按钮                                         |
 
 `open` 时传入的 `title`、`mode`、`schema`、`values` 会覆盖 hook 的默认值。
 
@@ -127,7 +127,7 @@ api.open({ mode: 'view', title: '商品详情', values: row });
 | `mode`                      | `'create' \| 'edit' \| 'view'`     | `'create'`                     | 表单模式                 |
 | `schema`                    | `SchemaFormItem[]`                 | `[]`                           | 字段元数据               |
 | `formValues`                | `Record`                           | `{}`                           | 表单值                   |
-| `size`                      | `number \| string`                 | `'560px'`                      | 非全屏宽度               |
+| `size`                      | `number \| string`                 | 含明细表 `80%`，否则 `560px`   | 非全屏宽度               |
 | `direction`                 | `'rtl' \| 'ltr' \| 'ttb' \| 'btt'` | `'rtl'`                        | 打开方向                 |
 | `fullscreenButton`          | `boolean`                          | `true`                         | 是否显示全屏按钮         |
 | `fullscreen`                | `boolean`                          | `false`                        | 初始是否全屏             |
@@ -170,6 +170,8 @@ api.open({ mode: 'view', title: '商品详情', values: row });
 
 ## 暴露方法
 
+组件实例上 `defineExpose` 的是 `close()`、`getValues()`、`resetFields()`、`submit()`、`toggleFullscreen()`、`validate()`；受控写法下回填值走 `v-model:form-values`。`useDrawerFormPage` 返回的 `api` 在这几个方法之外还有 `open()`、`setValues()`、`setState()`。
+
 ```ts
 api.open({ mode: 'edit', title: '编辑', values: row });
 api.close();
@@ -177,5 +179,7 @@ api.toggleFullscreen();
 await api.validate();
 api.getValues();
 api.setValues({ name: '新名称' });
+api.setState({ mode: 'view', title: '商品详情' });
+api.resetFields();
 await api.submit();
 ```

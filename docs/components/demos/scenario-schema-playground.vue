@@ -16,13 +16,10 @@ import {
 import { SchemaForm } from 'disguise-ui';
 
 import { scenarioRegions } from '../../.vitepress/scenario/data';
-import { setupScenarioRuntime } from '../../.vitepress/scenario/runtime';
 import {
   ScenarioAgreeCheckbox,
   ScenarioPriceInYuanInput,
 } from './scenario-widgets';
-
-setupScenarioRuntime();
 
 const formRef = ref<InstanceType<typeof SchemaForm>>();
 const values = ref<Record<string, any>>({
@@ -53,6 +50,8 @@ const schema = computed<SchemaFormItem[]>(() => [
     label: '商品编码',
     type: 'text',
     required: true,
+    // 编码由系统生成：新增可填，之后按纯文本呈现，copyable 补一个复制按钮。
+    readonly: mode.value !== 'create',
     copyable: true,
     rules: [
       {
@@ -133,8 +132,7 @@ const schema = computed<SchemaFormItem[]>(() => [
     type: 'select',
     optionSource: 'dict',
     dictCode: 'goods_status',
-    // 只读态下字典值渲染成带色 DictTag，而不是原始 code。
-    readonly: mode.value === 'view',
+    // 查看态自己会把字典值渲染成带色 DictTag，不用额外配 readonly。
     props: { clearable: true },
   },
   {
@@ -289,7 +287,7 @@ const schema = computed<SchemaFormItem[]>(() => [
   },
   {
     prop: 'manual',
-    // upload 与 file 都用 FileUpload，差别在只读态呈现方式。
+    // upload 与 file 走同一个 FileUpload，只在字段语义上区分。
     label: '说明书（upload）',
     type: 'upload',
     span: 12,

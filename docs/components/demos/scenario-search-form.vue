@@ -12,10 +12,6 @@ import {
 } from 'element-plus';
 import { SearchForm } from 'disguise-ui';
 
-import { setupScenarioRuntime } from '../../.vitepress/scenario/runtime';
-
-setupScenarioRuntime();
-
 const schema: SearchFormItem[] = [
   { prop: 'code', label: '商品编码', type: 'text' },
   { prop: 'name', label: '商品名称', type: 'text' },

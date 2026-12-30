@@ -131,6 +131,12 @@ export function useDrawerFormPage<
             onCancel: () => {
               onCancel?.();
             },
+            // 详情或提交请求没跑完就关掉时，残留的 loading、submitting 会让下次打开直接卡死
+            onClosed: () => {
+              state.loading = false;
+              state.submitting = false;
+              (attrs.onClosed as (() => void) | undefined)?.();
+            },
             onSubmit: async (nextValues: DrawerFormValues) => {
               const result = await onSubmit?.(nextValues as TValues, api);
               if (result !== false && closeOnSubmit) {

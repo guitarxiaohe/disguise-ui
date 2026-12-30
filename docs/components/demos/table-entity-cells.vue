@@ -84,7 +84,7 @@ const data = [
     oldPrice: 15,
     tags: ['Vue', 'Element Plus', '表格', '表单'],
     price: 13,
-    files: ['../../public/test.pdf', '../../public/test2.pdf'],
+    files: ['/test.pdf', '/scenario/01-overview.svg'],
     by: 1,
   },
   {
@@ -104,11 +104,10 @@ const data = [
     price: 13,
     by: 1,
     files: [
-      '../../public/test.pdf',
-      '../../public/test2.pdf',
-      '../../public/test2.pdf',
-      '../../public/test2.pdf',
-      '../../public/test2.pdf',
+      '/test.pdf',
+      '/scenario/01-overview.svg',
+      '/scenario/02-coupling.svg',
+      '/scenario/04-formats.svg',
     ],
   },
 ];

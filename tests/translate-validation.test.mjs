@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { computed } from 'vue';
-import { createServer } from 'vite';
+import { createTestServer } from './helpers/vite-server.mjs';
 
-const server = await createServer({
-  server: { middlewareMode: true },
+const server = await createTestServer('translate-validation', {
   ssr: { noExternal: ['async-validator'] },
 });
 after(() => server.close());

@@ -9,6 +9,13 @@ import { ElTooltip } from 'element-plus';
 
 import { $t as t } from '@/runtime/i18n';
 
+import {
+  formatFileSize as formatSize,
+  getFileNameFromUrl,
+  getFileKind,
+  isImageAttachment,
+  toSafeString,
+} from './file-cell.util';
 import PictureCell from './picture-cell.vue';
 
 /**
@@ -46,74 +53,6 @@ void ensureImageBaseUrl();
 
 const buildFullUrl = (fileUrl: string | undefined): string =>
   resolveImageUrl(fileUrl || '');
-
-const getFileNameFromUrl = (fileUrl: string): string => {
-  try {
-    const cleanUrl = fileUrl.split('?')[0]?.split('#')[0] ?? '';
-    const segments = cleanUrl.split('/');
-    const last = segments[segments.length - 1] || '';
-    return decodeURIComponent(last || 'file');
-  } catch {
-    return 'file';
-  }
-};
-
-const toSafeString = (val: unknown): string =>
-  typeof val === 'string' ? val : '';
-
-const isImageAttachment = (attachment: AttachmentData): boolean => {
-  const mime = toSafeString(attachment.fileSuffix).toLowerCase();
-  if (mime.startsWith('image/')) return true;
-
-  const raw = (
-    toSafeString(attachment.fileUrl) ||
-    toSafeString(attachment.fileOriginName) ||
-    ''
-  ).toLowerCase();
-  return (
-    raw.endsWith('.jpg') ||
-    raw.endsWith('.jpeg') ||
-    raw.endsWith('.png') ||
-    raw.endsWith('.gif') ||
-    raw.endsWith('.bmp') ||
-    raw.endsWith('.webp') ||
-    raw.endsWith('.svg') ||
-    raw.endsWith('.ico')
-  );
-};
-
-/**
- * 根据文件名 / MIME 判断文件大类
- */
-const getFileKind = (
-  fileName: string,
-  mime: string,
-): { kind: FileItem['kind']; label: string } => {
-  const name = (fileName || '').toLowerCase();
-  const m = (mime || '').toLowerCase();
-  if (m === 'application/pdf' || name.endsWith('.pdf')) {
-    return { kind: 'pdf', label: 'PDF' };
-  }
-  if (
-    m.includes('spreadsheet') ||
-    m.includes('excel') ||
-    m === 'application/vnd.ms-excel' ||
-    name.endsWith('.xlsx') ||
-    name.endsWith('.xls') ||
-    name.endsWith('.csv')
-  ) {
-    return { kind: 'xlsx', label: 'Excel' };
-  }
-  if (
-    m.includes('word') ||
-    m === 'application/msword' ||
-    name.endsWith('.doc') ||
-    name.endsWith('.docx')
-  ) {
-    return { kind: 'doc', label: 'Word' };
-  }
-  return { kind: 'other', label: t('components.tableEntity.fileKindOther') };
-};
 
 const attachmentList = computed<AttachmentData[]>(() =>
   props.attachments
@@ -176,20 +115,10 @@ const handleDownload = (file: FileItem) => {
   if (!file.fileUrl) return;
   window.open(file.fileUrl, '_blank');
 };
-
-/**
- * 格式化文件大小
- */
-const formatSize = (size?: null | number): string => {
-  if (!size || size <= 0) return '';
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / 1024 / 1024).toFixed(2)} MB`;
-};
 </script>
 
 <template>
-  <div class="file-cell flex items-center">
+  <div class="file-cell">
     <template v-if="imageUrls.length > 0 || displayFiles.length > 0">
       <div class="file-cell__list">
         <!-- 图片附件：PictureCell 已实现悬停 + 点击切换预览 -->
@@ -269,6 +198,9 @@ const formatSize = (size?: null | number): string => {
 
 <style scoped lang="scss">
 .file-cell {
+  display: flex;
+  gap: 4px;
+  align-items: center;
   height: 100%;
 }
 

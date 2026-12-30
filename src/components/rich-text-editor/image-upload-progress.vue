@@ -6,6 +6,7 @@ import { ElButton, ElPopover, ElProgress } from 'element-plus';
 import {
   CircleAlert,
   CircleCheck,
+  CircleSlash,
   ImageIcon,
   LoaderCircle,
   RotateCw,
@@ -24,26 +25,50 @@ const visible = defineModel<boolean>('visible', { default: false });
 const emit = defineEmits<{
   select: [];
   retry: [id: number];
+  cancel: [id: number];
   remove: [id: number];
 }>();
 const completed = computed(
   () => props.items.filter((item) => item.status === 'success').length,
 );
+const referenceLabel = computed(() =>
+  props.items.length
+    ? `${t('components.richTextEditor.imageUploadTitle')} ${completed.value}/${props.items.length}`
+    : t('components.richTextEditor.insertImage'),
+);
+
+const STATUS_KEYS = {
+  queued: 'Queued',
+  uploading: 'Uploading',
+  success: 'Success',
+  error: 'Error',
+  cancelled: 'Cancelled',
+} as const;
 
 function statusText(item: ImageUploadItem) {
   if (item.status === 'uploading' && item.progress !== null)
     return `${item.progress}%`;
-  return t(
-    `components.richTextEditor.imageUpload${
-      {
-        queued: 'Queued',
-        uploading: 'Uploading',
-        success: 'Success',
-        error: 'Error',
-      }[item.status]
-    }`,
-  );
+  return t(`components.richTextEditor.imageUpload${STATUS_KEYS[item.status]}`);
 }
+
+function isPending(item: ImageUploadItem) {
+  return item.status === 'queued' || item.status === 'uploading';
+}
+
+function canRetry(item: ImageUploadItem) {
+  return item.status === 'error' || item.status === 'cancelled';
+}
+
+const settled = computed(() => props.items.filter((item) => !isPending(item)));
+// 播报文本只在条目进入终态时变化，进度百分比不进实时区域，避免逐 1% 刷屏。
+const announcement = computed(() => {
+  const list = settled.value;
+  if (!list.length) return '';
+  const latest = list.reduce((newest, item) =>
+    item.id > newest.id ? item : newest,
+  );
+  return `${latest.name} ${statusText(latest)} ${completed.value}/${props.items.length}`;
+});
 </script>
 
 <template>
@@ -62,9 +87,10 @@ function statusText(item: ImageUploadItem) {
         class="rich-text-image-upload-button"
         :class="{ 'is-active': uploading > 0 }"
         :disabled="disabled"
-        :title="t('components.richTextEditor.insertImage')"
-        :aria-label="t('components.richTextEditor.insertImage')"
+        :title="referenceLabel"
+        :aria-label="referenceLabel"
         :aria-busy="uploading > 0"
+        :aria-haspopup="items.length ? 'dialog' : undefined"
         @click="!items.length && emit('select')"
       >
         <LoaderCircle
@@ -93,7 +119,7 @@ function statusText(item: ImageUploadItem) {
         </button>
       </div>
 
-      <ul class="image-upload-list" aria-live="polite">
+      <ul class="image-upload-list">
         <li v-for="item in items" :key="item.id" class="image-upload-item">
           <ImageIcon class="image-upload-file-icon" :size="22" />
           <div class="image-upload-details">
@@ -104,19 +130,23 @@ function statusText(item: ImageUploadItem) {
               <span class="image-upload-status" :class="`is-${item.status}`">
                 <CircleCheck v-if="item.status === 'success'" :size="14" />
                 <CircleAlert v-else-if="item.status === 'error'" :size="14" />
+                <CircleSlash
+                  v-else-if="item.status === 'cancelled'"
+                  :size="14"
+                />
                 {{ statusText(item) }}
               </span>
             </div>
             <div
               v-if="item.status === 'uploading' && item.progress === null"
               class="image-upload-indeterminate"
-              role="progressbar"
-              :aria-label="`${item.name} ${statusText(item)}`"
+              aria-hidden="true"
             >
               <span></span>
             </div>
             <ElProgress
               v-else
+              aria-hidden="true"
               :percentage="item.progress ?? 0"
               :status="
                 item.status === 'success'
@@ -131,12 +161,9 @@ function statusText(item: ImageUploadItem) {
             <div v-if="item.error" class="image-upload-error">
               {{ item.error }}
             </div>
-            <div
-              v-if="item.status === 'error' || item.status === 'success'"
-              class="image-upload-actions"
-            >
+            <div class="image-upload-actions">
               <button
-                v-if="item.status === 'error'"
+                v-if="canRetry(item)"
                 type="button"
                 :disabled="disabled"
                 :aria-label="`${t('components.richTextEditor.imageUploadRetry')} ${item.name}`"
@@ -146,6 +173,18 @@ function statusText(item: ImageUploadItem) {
                 {{ t('components.richTextEditor.imageUploadRetry') }}
               </button>
               <button
+                v-if="isPending(item)"
+                type="button"
+                class="image-upload-cancel"
+                :disabled="disabled"
+                :aria-label="`${t('components.richTextEditor.imageUploadCancel')} ${item.name}`"
+                @click="emit('cancel', item.id)"
+              >
+                <X :size="13" />
+                {{ t('components.richTextEditor.imageUploadCancel') }}
+              </button>
+              <button
+                v-if="!isPending(item)"
                 type="button"
                 class="image-upload-remove"
                 :disabled="disabled"
@@ -159,6 +198,8 @@ function statusText(item: ImageUploadItem) {
           </div>
         </li>
       </ul>
+
+      <p class="image-upload-live" role="status">{{ announcement }}</p>
 
       <div class="image-upload-footer">
         <ElButton
@@ -291,6 +332,10 @@ function statusText(item: ImageUploadItem) {
   &.is-error {
     color: var(--el-color-danger);
   }
+
+  &.is-cancelled {
+    color: var(--el-text-color-placeholder);
+  }
 }
 
 .image-upload-error {
@@ -335,6 +380,25 @@ function statusText(item: ImageUploadItem) {
       color: var(--el-color-danger-light-3);
     }
   }
+
+  .image-upload-cancel {
+    color: var(--el-text-color-secondary);
+
+    &:hover {
+      color: var(--el-text-color-primary);
+    }
+  }
+}
+
+/* 仅供读播器使用的终态播报，进度百分比不进实时区域。 */
+.image-upload-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .image-upload-indeterminate {

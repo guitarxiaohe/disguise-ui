@@ -1,4 +1,9 @@
-import { getAccessChecker, getAccessToken } from './context';
+import {
+  getAccessChecker,
+  getAccessToken,
+  hasInjectedAccessChecker,
+} from './context';
+import { warnOnce } from './dev';
 
 /******************************** 权限 ********************************/
 
@@ -8,6 +13,12 @@ import { getAccessChecker, getAccessToken } from './context';
 export function useAccess() {
   return {
     hasAccessByCodes(codes: string[]) {
+      if (codes.length && !hasInjectedAccessChecker()) {
+        warnOnce(
+          'access-not-injected',
+          '未通过 setupDisguise 注入 hasAccess，权限控制的按钮和行操作会全部显示',
+        );
+      }
       return getAccessChecker().value(codes);
     },
   };

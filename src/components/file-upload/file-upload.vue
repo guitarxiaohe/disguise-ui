@@ -26,10 +26,14 @@ import { useVbenModal } from '@/runtime/modal';
 
 import { useImageUrl } from '@/composables/use-image-url';
 import { Upload } from '@element-plus/icons-vue';
-import { type ElIcon, ElUpload } from 'element-plus';
+import { ElIcon, ElUpload } from 'element-plus';
 import { VueDraggable } from 'vue-draggable-plus';
 
 import FileStatus from './components/file-status.vue';
+import {
+  toAttachmentList,
+  toCommaString,
+} from './composables/attachment-value';
 import { useFileUpload } from './composables/use-file-upload';
 import { useMultipleFileUpload } from './composables/use-multiple-file-upload';
 const props = withDefaults(defineProps<FileUploadProps>(), {
@@ -53,7 +57,16 @@ const { t } = useI18n();
 const { resolveImageUrl } = useImageUrl();
 
 // 将 props 转换为 refs
-const { maxSize, accept, fileName, errorMessage, maxCount } = toRefs(props);
+const {
+  accept,
+  addWatermark,
+  baseFolder,
+  errorMessage,
+  fileName,
+  maxCount,
+  maxSize,
+  silent,
+} = toRefs(props);
 
 // Placeholder 国际化处理
 const placeholder = computed(() => {
@@ -75,20 +88,40 @@ const singleFileStatus = computed<'error' | 'loading' | 'success' | null>(
   },
 );
 
+// 单文件绑定数组时保留数组形态，避免宿主拿到的值被降级成 string
+const isArrayModel = computed(() => Array.isArray(props.modelValue));
+
+/** 逗号串入参回写仍是逗号串，宿主不必为了一个字段值改形态 */
+function restoreModelShape(list: AttachmentData[] | undefined) {
+  if (typeof props.modelValue === 'string') return toCommaString(list ?? []);
+  return list;
+}
+
 // 单文件上传 Composable
 const singleFileUpload = useFileUpload({
   modelValue: computed(() => {
     const value = props.modelValue;
-    if (Array.isArray(value)) {
-      return value[0] || undefined;
-    }
-    return typeof value === 'string' ? value : value;
+    return Array.isArray(value) ? value[0] || undefined : value;
   }),
   maxSize,
   accept,
   fileName,
   errorMessage,
+  baseFolder,
+  addWatermark,
+  silent,
+  emitObject: isArrayModel,
   onUpdate: (value) => {
+    if (isArrayModel.value) {
+      if (value === undefined) {
+        emit('update:modelValue', []);
+        return;
+      }
+      emit('update:modelValue', [
+        typeof value === 'string' ? { url: value } : value,
+      ]);
+      return;
+    }
     emit('update:modelValue', value);
   },
   onUploadSuccess: (file) => {
@@ -110,22 +143,17 @@ const singleFileUpload = useFileUpload({
 
 // 多文件上传 Composable
 const multipleFileUpload = useMultipleFileUpload({
-  modelValue: computed(() => {
-    const value = props.modelValue;
-    if (Array.isArray(value)) {
-      return value;
-    }
-    if (value && typeof value !== 'string') {
-      return [value];
-    }
-    return undefined;
-  }),
+  // 裸串与逗号串都要拆成条目，否则详情抽屉里禁用态的文件一条都不显示
+  modelValue: computed(() => toAttachmentList(props.modelValue)),
   maxSize,
   accept,
   maxCount,
   errorMessage,
+  baseFolder,
+  addWatermark,
+  silent,
   onUpdate: (value) => {
-    emit('update:modelValue', value);
+    emit('update:modelValue', restoreModelShape(value));
   },
   onUploadSuccess: (file) => {
     emit('uploadSuccess', file);
@@ -302,18 +330,27 @@ const handleFileRemove = (file?: AttachmentData) => {
 };
 
 const handleMultipleReorder = (files: AttachmentData[]) => {
-  emit('update:modelValue', files);
+  emit('update:modelValue', restoreModelShape(files));
 };
 
 const getAttachmentKey = (file: AttachmentData) =>
   file.fileUrl || file.url || file.name || '';
+
+/**
+ * 禁用态收起上传入口：详情抽屉里不该出现「点击上传」。多文件的列表在 ElUpload
+ * 之外，可以整块收起；单文件的行本身由 ElUpload 承载，有值时仍要留着供预览下载。
+ */
+const showUploadTrigger = computed(() => {
+  if (!props.disabled) return true;
+  return !isMultiple.value && !isEmpty.value;
+});
 </script>
 
 <template>
   <div class="file-upload">
     <!-- 统一的 el-upload 组件（多文件已达上限时不再渲染上传区域） -->
     <ElUpload
-      v-if="!isMultiple || canUploadMore"
+      v-if="showUploadTrigger && (!isMultiple || canUploadMore)"
       class="file-uploader"
       :class="{
         'file-uploader--selected': selected && !isEmpty && !isError,
@@ -444,7 +481,7 @@ const getAttachmentKey = (file: AttachmentData) =>
     </div>
 
     <!-------------------------- 视频预览 -------------------------->
-    <VideoPreviewModal class="w-[720px]">
+    <VideoPreviewModal width="720">
       <div class="file-upload__video-preview">
         <video
           v-if="videoPreviewUrl"
@@ -798,14 +835,11 @@ const getAttachmentKey = (file: AttachmentData) =>
     border-radius: 8px;
   }
 
-  // 禁用状态
+  // 禁用只关掉上传入口：文件行仍要能预览与下载
   :deep(.is-disabled) {
     cursor: not-allowed;
 
-    .upload-placeholder,
-    .file-container,
-    .upload-loading,
-    .file-list {
+    .upload-placeholder {
       pointer-events: none;
       opacity: 0.6;
     }

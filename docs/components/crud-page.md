@@ -2,7 +2,7 @@
 
 `CrudPage` 使用一份字段元数据，同时生成搜索表单、`TableEntity` 和 `DrawerFormPage`。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_1-crudpage-一页搞定搜索、表格与抽屉)。商品管理主页：一份 `fields` 驱动搜索 / 表格 / 抽屉三侧，含 `pushToolbarActions` 的 label 与 component 两种形态、`pushActions` 的行级 `show`、`exportConfig.onExport` 按勾选范围导出、`resolveFormValues` 的详情补拉，以及字段插槽与列插槽。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#crud-page)。商品管理主页：一份 `fields` 驱动搜索 / 表格 / 抽屉三侧，含 `pushToolbarActions` 的 label 与 component 两种形态、`pushActions` 的行级 `show`、`exportConfig.onExport` 配 `includeSelectedIds` 按勾选范围导出、`resolveFormValues` 的详情补拉，以及字段插槽与列插槽。
 
 <script setup>
 import Basic from './demos/crud-page-basic.vue'
@@ -36,7 +36,7 @@ const mockFile = { name: 'mock.ts', source: mockSource }
 - 数组：直接作为表格数据
 - 函数：签名同 `TableEntityDataFetcher`，分页、排序和搜索条件由表格传入
 
-搜索提交后，当前搜索值会作为 `query` 传给数据函数。
+搜索提交后，查询条件会先按 [查询条件归一化](#query-normalize) 处理，再作为 `query` 传给数据函数；点「重置」时 `SearchForm` 抛回复位后的默认条件，组件同样带着它重新请求，不会保留上一次的查询值。两种情况都会回到第 1 页，避免条件换了却停在第 N 页拿到一片空白。
 
 ## 全量示例
 
@@ -112,7 +112,9 @@ const fields: CrudPageField[] = [
 
 级联选项写成 `props: () => ({ options: categoryOptions.value })`，由外层函数追踪响应式数据；`options` 本身应为数组。
 
-`searchFormProps` 调整搜索区布局，字段与 `SearchForm` 一致：`columns`、`collapsedRows`、`disabled`、`labelAlign`、`labelPosition`、`labelWidth`、`showActions`；其中 `schema` 传入后会完全接管搜索字段，不再由 `fields.search` 生成。
+`searchFormProps` 调整搜索区布局，类型 `CrudPageSearchFormProps` 列出的是 `columns`、`collapsedRows`、`disabled`、`labelAlign`、`labelPosition`、`labelWidth`、`mode`、`schema`、`showActions`，含义与 `SearchForm` 同名属性一致；其中 `schema` 传入后会完全接管搜索字段，不再由 `fields.search` 生成。其余 `SearchForm` 属性（如 `labelGap`）不在类型里，但组件是整包透传的，写进来同样生效。搜索区默认让标签贴紧控件（`labelGap: 6`），不会被最长标签顶开。
+
+`searchFormProps.mode` 默认 `'create'`，只决定字段回调里读到的 `mode`；查询区的显隐只看 `hidden`，`hideOnCreate`、`hideOnEdit` 在搜索区不生效（这两个开关描述的是抽屉的新增与编辑），字段上的 `translateConfig` 也不会带进搜索区。
 
 ## 提交与删除
 
@@ -163,64 +165,73 @@ const fields: CrudPageField[] = [
 
 ## 导入与导出
 
-`importUrl` 传入后自动接入内置 `ImportDialog`（字符串直接作为导入接口，对象会与 `tableProps.importDialog` 合并）。导出用 `exportConfig` 描述下载地址与请求参数，完成后按响应头 `filename` 保存，否则用 `name` 兜底。
+`importUrl` 传入后自动接入内置 `ImportDialog`（字符串直接作为导入接口，对象会与 `tableProps.importDialog` 合并）。导出地址取 `exportConfig.url`，未配置时回退 `exportUrl`，两者都没有时点击不发请求；完成后按响应头 `filename` 保存，否则用 `name` 兜底，`name` 也没写时用 `export.xlsx`。
+
+导出请求由 `requestClient.download` 发出，请求体是 `onExport` 的返回值，未配置 `onExport` 时直接提交当前归一化后的查询条件。令牌只随请求头走：`setupDisguise({ getAccessToken })` 注入了访问令牌时带上 `Authorization: Bearer <token>`，不写进请求体，未注入时不带该头。
+
+导出遵循「搜索 + 多选」，但默认不改变既有导出范围：勾选行需要参与导出时设置 `includeSelectedIds: true`，组件按 `exportConfig.idKey ?? rowKey` 取主键逗号串补进 `ids`；未开启、未勾选或一个主键都取不到时都不传 `ids`，由后端按查询条件导出全部；`onExport` 自己返回了 `ids` 时以页面为准、不再注入。导出期间显示全屏加载文案、按钮转为 loading 且不会重复发起。
 
 ```ts
 // 导入：string 直接作为导入接口，传入后工具栏出现「导入」按钮
 <CrudPage :fields="fields" :data="fetchList" import-url="/api/user/import" />
 
-// 导出：url 为下载地址，onExport 的返回值作为请求体（自动附带 token）
+// 导出：url 为下载地址，onExport 的返回值作为请求体（自动附带 Authorization 头）
 <CrudPage
   :fields="fields"
   :data="fetchList"
+  row-key="userId"
   :export-config="{
     url: '/api/user/export',
     name: '用户列表.xlsx',
-    onExport: ({ rows, queryParmas }) => ({
-      ids: rows.map((row) => row.id),
-      ...queryParmas,
-    }),
+    includeSelectedIds: true,
+    onExport: ({ queryParams }) => ({ ...queryParams }),
   }"
 />
 ```
 
+主键字段与 `rowKey` 不同（例如按 `userId` 勾选、接口收 `user_id`）时用 `idKey` 指定；后端把 `ids` 收进 `BaseEntity.params` 再用 `find_in_set` 过滤即可，接口不必新增字段。
+
 `exportConfig` 字段：
 
-| 字段       | 类型                                | 说明                                                                                        |
-| ---------- | ----------------------------------- | ------------------------------------------------------------------------------------------- |
-| `url`      | `string`                            | 导出下载地址                                                                                |
-| `name`     | `string`                            | 兜底文件名，默认 `export.xlsx`                                                              |
-| `method`   | `string`                            | 预留字段，当前导出固定走 `requestClient.download`                                           |
-| `onExport` | `({ rows, queryParmas }) => Record` | 返回随请求提交的参数；`rows` 为勾选行，`queryParmas` 为当前搜索条件（字段名与类型定义一致） |
+| 字段                 | 类型                                | 说明                                                                                                                                      |
+| -------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `url`                | `string`                            | 导出下载地址                                                                                                                              |
+| `name`               | `string`                            | 兜底文件名，默认 `export.xlsx`                                                                                                            |
+| `method`             | `string`                            | 请求方法；不传时沿用宿主 `requestClient.download` 的默认方法                                                                              |
+| `includeSelectedIds` | `boolean`                           | 默认 `false`；置为 `true` 才把勾选行主键写进 `ids`，未勾选或取不到主键时不写                                                              |
+| `idKey`              | `string`                            | 勾选行取主键的字段，默认用 `rowKey`                                                                                                       |
+| `onExport`           | `({ rows, queryParams }) => Record` | 返回随请求提交的参数；`rows` 为勾选行，`queryParams` 为当前查询条件。`queryParmas` 为保留的历史拼写，两者同值传入，新代码用 `queryParams` |
 
-`showImport: false` 隐藏导入按钮，`showExport: false` 隐藏导出按钮。导入、导出都依赖后端接口，示例环境未接入。
+`showImport: false` 隐藏导入按钮，`showExport: false` 隐藏导出按钮；导出按钮只在配了 `exportConfig` 或 `exportUrl` 时出现。导入、导出都依赖后端接口，示例环境未接入。全屏加载也可单独使用，见 [组件 API 总览 · 全局加载](./api-reference#全局加载)。
+
+工具栏和行内按钮的权限在库内判定，走 `useAccess().hasAccessByCodes`，不依赖宿主注册 `v-access` 指令。未配置 `permissionCode`（也没配 `tableProps.permissionCode`）时一律放行；配置后工具栏按 `{code}:add`、`{code}:remove`、`{code}:import`、`{code}:export` 过滤，行内按钮按 `TableEntity` 的 `{code}:query`、`{code}:edit`、`{code}:copy`、`{code}:remove` 过滤。未注入 `setupDisguise({ hasAccess })` 时判定结果默认放行，组件只在开发环境提示一次。
 
 ## Props
 
-| 名称                                      | 类型                                        | 默认值             | 说明                                                |
-| ----------------------------------------- | ------------------------------------------- | ------------------ | --------------------------------------------------- |
-| `fields`                                  | `CrudPageField[]`                           | `[]`               | 字段元数据                                          |
-| `data`                                    | `Record[] \| TableEntityDataFetcher`        | `[]`               | 表格数据或取数函数                                  |
-| `rowKey`                                  | `string`                                    | `'id'`             | 行唯一标识                                          |
-| `actions`                                 | `TableEntityActionName[]`                   | 按处理函数推导     | 行内按钮                                            |
-| `pushToolbarActions`                      | `CrudPageToolbarAction[]`                   | `[]`               | 追加工具栏操作                                      |
-| `createTitle` / `editTitle` / `viewTitle` | `string`                                    | 新增 / 编辑 / 详情 | 抽屉标题                                            |
-| `addButtonText`                           | `string`                                    | `'新增'`           | 新增按钮文案                                        |
-| `permissionCode`                          | `string`                                    | —                  | 按钮权限前缀                                        |
-| `showImport`                              | `boolean`                                   | `true`             | 是否显示导入                                        |
-| `showExport`                              | `boolean`                                   | `true`             | 是否显示导出                                        |
-| `importUrl`                               | `string \| ImportDialogUrlConfig`           | —                  | 导入接口配置                                        |
-| `exportUrl`                               | `string`                                    | —                  | 导出接口地址（当前未接入，导出请用 `exportConfig`） |
-| `defaultValues`                           | `Record<string, any>`                       | `{}`               | 新增默认值                                          |
-| `confirmDelete`                           | `boolean`                                   | `true`             | 删除前是否确认                                      |
-| `deleteConfirmText`                       | `string \| (row) => string`                 | 内置文案           | 删除确认文案                                        |
-| `tableProps`                              | `Partial<TableEntityProps>`                 | `{}`               | 透传给表格                                          |
-| `drawerProps`                             | `Partial<DrawerFormPageProps>`              | `{}`               | 透传给抽屉                                          |
-| `searchFormProps`                         | `CrudPageSearchFormProps`                   | `{}`               | 搜索表单布局                                        |
-| `onCreate` / `onUpdate`                   | `Function`                                  | —                  | 新增、更新处理函数                                  |
-| `onDelete` / `onBatchDelete`              | `Function`                                  | —                  | 单行、批量删除处理函数                              |
-| `exportConfig`                            | `ExportConfig`                              | —                  | 自定义导出配置                                      |
-| `resolveFormValues`                       | `(mode, row?) => Record \| Promise<Record>` | —                  | 打开表单前补充数据                                  |
+| 名称                                      | 类型                                        | 默认值             | 说明                                        |
+| ----------------------------------------- | ------------------------------------------- | ------------------ | ------------------------------------------- |
+| `fields`                                  | `CrudPageField[]`                           | `[]`               | 字段元数据                                  |
+| `data`                                    | `Record[] \| TableEntityDataFetcher`        | `[]`               | 表格数据或取数函数                          |
+| `rowKey`                                  | `string`                                    | `'id'`             | 行唯一标识                                  |
+| `actions`                                 | `TableEntityActionName[]`                   | 按处理函数推导     | 行内按钮                                    |
+| `pushToolbarActions`                      | `CrudPageToolbarAction[]`                   | `[]`               | 追加工具栏操作                              |
+| `createTitle` / `editTitle` / `viewTitle` | `string`                                    | 新增 / 编辑 / 详情 | 抽屉标题                                    |
+| `addButtonText`                           | `string`                                    | `'新增'`           | 新增按钮文案                                |
+| `permissionCode`                          | `string`                                    | —                  | 按钮权限前缀                                |
+| `showImport`                              | `boolean`                                   | `true`             | 是否显示导入                                |
+| `showExport`                              | `boolean`                                   | `true`             | 是否显示导出                                |
+| `importUrl`                               | `string \| ImportDialogUrlConfig`           | —                  | 导入接口配置                                |
+| `exportUrl`                               | `string`                                    | —                  | 导出地址兜底，`exportConfig.url` 未传时使用 |
+| `defaultValues`                           | `Record<string, any>`                       | `{}`               | 新增默认值                                  |
+| `confirmDelete`                           | `boolean`                                   | `true`             | 删除前是否确认                              |
+| `deleteConfirmText`                       | `string \| (row) => string`                 | 内置文案           | 删除确认文案                                |
+| `tableProps`                              | `Partial<TableEntityProps>`                 | `{}`               | 透传给表格                                  |
+| `drawerProps`                             | `Partial<DrawerFormPageProps>`              | `{}`               | 透传给抽屉                                  |
+| `searchFormProps`                         | `CrudPageSearchFormProps`                   | `{}`               | 搜索表单布局                                |
+| `onCreate` / `onUpdate`                   | `Function`                                  | —                  | 新增、更新处理函数                          |
+| `onDelete` / `onBatchDelete`              | `Function`                                  | —                  | 单行、批量删除处理函数                      |
+| `exportConfig`                            | `ExportConfig`                              | —                  | 自定义导出配置                              |
+| `resolveFormValues`                       | `(mode, row?) => Record \| Promise<Record>` | —                  | 打开表单前补充数据                          |
 
 ## Events
 
@@ -244,24 +255,32 @@ const fields: CrudPageField[] = [
 | `footer`       | `{ cancel, submit, submitting }`             | 抽屉底部             |
 | `default`      | —                                            | 追加到抽屉表单之后   |
 
+## 查询条件归一化 {#query-normalize}
+
+内置查询表单与 `search` 插槽共用 `SearchForm` 那份归一化规则（字符串两端去空白、`''` / `null` / `undefined` / `[]` 的键整个剔除、日期区间拆成 `${prop}Start` 与 `${prop}End`），`search`、`reset` 事件以及插槽里 `search()` / `reset()` 交给接口的 payload 因此完全一致，完整规则见 [SearchForm · 查询条件归一化](/components/search-form#query-normalize)。
+
+`getSearchValues()` 返回的就是归一化之后的条件，可直接用于导出、分页请求；查询区隐藏的字段不会出现在里面。
+
 ## 暴露方法
 
-| 名称                | 说明                                    |
-| ------------------- | --------------------------------------- |
-| `openCreate()`      | 打开新增抽屉                            |
-| `openEdit(row)`     | 打开编辑抽屉                            |
-| `openView(row)`     | 打开查看抽屉                            |
-| `reload(page?)`     | 重新加载表格，可指定页码                |
-| `close()`           | 关闭抽屉                                |
-| `getSearchValues()` | 获取当前搜索条件的副本                  |
-| `getSelectedRows()` | 获取表格勾选行                          |
-| `clearSelection()`  | 清空表格勾选                            |
-| `drawerApi`         | 抽屉 API，同 `useDrawerFormPage` 返回值 |
+| 名称                | 说明                                                                                                                                                           |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openCreate()`      | 打开新增抽屉                                                                                                                                                   |
+| `openEdit(row)`     | 打开编辑抽屉                                                                                                                                                   |
+| `openView(row)`     | 打开查看抽屉                                                                                                                                                   |
+| `openCopy(row)`     | 以新增模式打开抽屉并预填该行，会去掉 `rowKey`                                                                                                                  |
+| `reload(page?)`     | 重新加载表格，可指定页码                                                                                                                                       |
+| `close()`           | 关闭抽屉                                                                                                                                                       |
+| `getSearchValues()` | 归一化后的查询条件副本                                                                                                                                         |
+| `getSelectedRows()` | 获取表格勾选行                                                                                                                                                 |
+| `clearSelection()`  | 清空表格勾选                                                                                                                                                   |
+| `drawerApi`         | 已废弃：抽屉 API，同 `useDrawerFormPage` 返回值；直接 `open()` 会绕过当前模式与行上下文，请改用 `openCreate` / `openEdit` / `openView` / `openCopy` / `reload` |
 
 ```ts
 pageRef.value?.openCreate();
 pageRef.value?.openEdit(row);
+pageRef.value?.openCopy(row);
 pageRef.value?.reload(1); // 可传页码
 pageRef.value?.getSelectedRows();
-pageRef.value?.drawerApi.setValues({ name: '新名称' });
+pageRef.value?.getSearchValues(); // 归一化后的查询条件
 ```

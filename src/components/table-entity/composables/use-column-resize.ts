@@ -98,7 +98,7 @@ export function useColumnResize(minWidth = 50) {
   function applyColumnWidths(cols: ColumnsItem[]): ColumnsItem[] {
     if (Object.keys(widthOverrides).length === 0) return cols;
     return cols.map((col) => {
-      const key = (col.key as string) ?? (col.dataKey as string) ?? '';
+      const key = String(col.key ?? col.dataKey ?? '');
       if (key && widthOverrides[key] != null) {
         return { ...col, width: widthOverrides[key] };
       }

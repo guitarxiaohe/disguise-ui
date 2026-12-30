@@ -313,7 +313,7 @@ export function createRoleEntity(): EntityDefinition {
 
 ## 只读与详情态
 
-字段级 `readonly: true` 或整个表单 `mode="view"` 都会进入只读态，渲染成纯文本加复制按钮，空值显示"暂无"。做详情页只要传 `mode="view"`，schema 完全不用改。
+字段级 `readonly: true` 或整个表单 `mode="view"` 都会进入只读态，渲染成纯文本，空值显示 `—`。做详情页只要传 `mode="view"`，schema 完全不用改。
 
 ```vue
 <SchemaForm v-model="values" :schema="schema" mode="view" />
@@ -321,7 +321,38 @@ export function createRoleEntity(): EntityDefinition {
 
 `copyable` 默认跟随 `readonly`：字段自己声明 `readonly: true` 时默认带复制按钮，整表 `mode="view"` 时默认不带。显式写 `copyable` 可覆盖。
 
-查看态的 `picture`、`file` 和 `upload` 字段复用表格的图片/附件单元格展示，可预览图片、查看或下载附件；字典字段显示字典标签。其他字段显示为只读文本。
+### 查看态是描述列表，不是禁用的表单
+
+`mode="view"` 不套 `ElForm` / `ElFormItem`，分组渲染成卡片、字段渲染成「标签 + 值」的描述行。这样做的原因有三个：EP 的标签宽度是整表共享的对齐池、必填星号与校验规则会跟着表单项一起渲染、禁用控件的灰底和高度让详情页读起来像填了一半的表。因此查看态里：
+
+- 不出现任何 `input`、`select`、`switch`，也就没有 `is-disabled` 灰态；
+- `columns` / `span` 不参与排版，密度由容器宽度决定（见下表）；
+- 标签列恒为 104px、12px 次要色，值列 14px / 22px 行高。
+
+| 容器宽度    | 描述列表列数 | 列间距 | 附件栅格列数 |
+| ----------- | ------------ | ------ | ------------ |
+| < 672px     | 1            | 40px   | 1            |
+| 672–1111px  | 2            | 40px   | 2            |
+| 1112–1511px | 2            | 48px   | 3            |
+| ≥ 1512px    | 3            | 56px   | 4            |
+
+断点写在 `.schema-form-detail` 自身的容器查询上（`container-type: inline-size`），所以放进抽屉、对话框还是页面都按实际宽度切换，不依赖视口。抽屉默认 1000px 时容器是 912px，对应第 2 行。
+
+`picture`、`file`、`upload`、`array`、`rich-text` 一律整行（标签在上、内容在下）：图集缩略图恒 64px，超出单行上限的收进同尺寸的 `+N` 块；附件行高恒 34px，行宽按 `1/n` 等分，与文件数量、文件名长短无关；富文本限宽 720px，不随抽屉展开拉长。字典字段显示字典标签。
+
+### 溢出一律省略号 + hover Tooltip
+
+查看态的标签、取值、文件名、面包屑与标题都走 `EllipsisText`：单行截断（多行字段按 3 行截断），只有真正被截断时才挂 Tooltip 展示全文，没截断的短值 hover 不出气泡。抽屉展开、字体加载完成导致宽度变化时会重新测量，首次 hover 的截断判断就是准的。
+
+### 多语言字段默认折叠
+
+带 `translateConfig` 的字段在查看态只铺当前界面语言那一条，其余收进尾部计数胶囊 `已译数/语言总数 已译`，点击就地展开成语言列表（语言列固定 96px，当前语言带 `当前` 徽标，行尾可复制），不出现输入框。缺译写 `未翻译`，与业务空值的 `—` 语义不同。
+
+### 明细表（`array`）的只读呈现
+
+`readonly` / `mode="view"` 时表格去边框、表头转 12px 次要色小字、行高固定，单元格同样不套 `ElFormItem`，必填列也不铺星号。数值列与带 `aggregate` 的列自动右对齐（`align` 显式指定时以 `align` 为准），合计行照常显示。
+
+只读文本给的是可读数而不是原始值：开关出「是 / 否」，`select`、`radio`、`checkbox`、`async-select` 取选项名，级联按 `emitPath` 与 `multiple` 的三种取值形态拼成 `北美 / 美国`。`apiOptions.entityKey` 的实体字段在只读态没有下拉可借回显补全，会按当前值带 `selectedValues` 补拉一次名称（实体 `fetch` 需支持该协议）；补不到名称时留着裸值，比显示空白好定位。
 
 ## 字段联动
 

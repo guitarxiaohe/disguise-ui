@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, beforeEach, test } from 'node:test';
-import {
-  computed,
-  createRenderer,
-  h,
-  nextTick,
-  reactive,
-  ref,
-  toRef,
-} from 'vue';
-import { createServer } from 'vite';
+import { computed, h, nextTick, reactive, ref, toRef } from 'vue';
 
-const server = await createServer({
-  server: { middlewareMode: true, hmr: false },
-});
+import {
+  byClass,
+  collectText,
+  createAppWithInstance,
+  createTestRenderer,
+} from './helpers/record-renderer.mjs';
+import { createTestServer } from './helpers/vite-server.mjs';
+
+const server = await createTestServer('table-persistence');
 after(() => server.close());
 const load = (name) =>
   server.ssrLoadModule(`/src/components/table-entity/composables/${name}.ts`);
@@ -23,18 +20,7 @@ const { useColumnResize } = await load('use-column-resize');
 const { useTablePersistence } = await load('use-table-persistence');
 const { setupDisguise } = await server.ssrLoadModule('/src/setup.ts');
 
-const renderer = createRenderer({
-  patchProp() {},
-  insert() {},
-  remove() {},
-  createElement: () => ({}),
-  createText: () => ({}),
-  createComment: () => ({}),
-  setText() {},
-  setElementText() {},
-  parentNode: () => null,
-  nextSibling: () => null,
-});
+const { renderer } = createTestRenderer();
 const apps = [];
 let storage;
 const originalWindow = globalThis.window;
@@ -72,8 +58,29 @@ function mount(input = {}, initialColumns = columns()) {
   const props = reactive(input);
   const source = ref(initialColumns);
   let api;
-  const app = renderer.createApp({
-    setup() {
+  const table = createAppWithInstance(
+    renderer,
+    // 列宽、对齐、固定都写成 DOM 属性与类名，断言覆盖真正的渲染产物
+    () =>
+      h(
+        'div',
+        { class: 'table-persistence' },
+        api.rendered.value.map((col) => {
+          const classes = ['table-col', `is-${col.fixed ?? 'static'}`];
+          if (col.align) classes.push(`align-${col.align}`);
+          if (col.headerAlign) classes.push(`head-${col.headerAlign}`);
+          return h(
+            'span',
+            {
+              class: classes.join(' '),
+              'data-key': col.key,
+              'data-width': col.width ?? '',
+            },
+            col.title ?? col.key,
+          );
+        }),
+      ),
+    () => {
       const settings = useColumnSettings(source);
       const fixed = useColumnFixed(source);
       const resize = useColumnResize(30);
@@ -94,20 +101,29 @@ function mount(input = {}, initialColumns = columns()) {
           ),
         ),
       );
-      return () => h('div');
     },
-  });
-  app.mount({});
-  apps.push(app);
+  );
+  table.app.mount(table.root);
+  apps.push(table.app);
   return {
     ...api,
     props,
     source,
+    root: table.root,
     unmount: () => {
-      app.unmount();
-      apps.splice(apps.indexOf(app), 1);
+      table.app.unmount();
+      apps.splice(apps.indexOf(table.app), 1);
     },
   };
+}
+/** 读取真正渲染出来的列节点，属性缺失或值不对时会返回空/错值。 */
+function renderedColumns(table) {
+  return byClass(table.root, 'table-col').map((el) => ({
+    key: el.props['data-key'],
+    width: String(el.props['data-width'] ?? ''),
+    classes: String(el.props.class).split(' '),
+    text: collectText(el),
+  }));
 }
 
 test('all column preferences and dimensions survive a remount without mutating columns', async () => {
@@ -131,26 +147,14 @@ test('all column preferences and dimensions survive a remount without mutating c
   assert.equal(restored.rowHeight.value, 56);
   assert.deepEqual(restored.settings.getState().orderedKeys, ['age', 'name']);
   assert.deepEqual(restored.settings.getState().hiddenKeys, ['age']);
-  assert.deepEqual(
-    restored.rendered.value.map(
-      ({ key, width, align, headerAlign, fixed }) => ({
-        key,
-        width,
-        align,
-        headerAlign,
-        fixed,
-      }),
-    ),
-    [
-      {
-        key: 'name',
-        width: 240,
-        align: 'right',
-        headerAlign: 'left',
-        fixed: 'right',
-      },
-    ],
-  );
+  assert.deepEqual(renderedColumns(restored), [
+    {
+      key: 'name',
+      width: '240',
+      classes: ['table-col', 'is-right', 'align-right', 'head-left'],
+      text: 'Name',
+    },
+  ]);
   assert.deepEqual(original, columns());
 });
 
@@ -181,7 +185,7 @@ test('async columns restore cached settings; new columns are visible and removed
   await nextTick();
   assert.deepEqual(table.settings.getState().hiddenKeys, ['name']);
   assert.deepEqual(
-    table.rendered.value.map((col) => col.key),
+    renderedColumns(table).map((col) => col.key),
     ['age', 'email'],
   );
   assert.equal(table.resize.widthOverrides.name, 200);
@@ -233,11 +237,11 @@ test('reset clears persisted overrides, including column widths and alignment', 
   table.resize.reset();
   await nextTick();
   table.unmount();
-  const [restored] = mount({ storageKey: 'reset' }).rendered.value;
-  assert.equal(restored.width, 120);
-  assert.equal(restored.align, 'center');
-  assert.equal(restored.headerAlign, 'right');
-  assert.equal(restored.fixed, undefined);
+  const [restored] = renderedColumns(mount({ storageKey: 'reset' }));
+  assert.equal(restored.width, '120');
+  assert.equal(restored.classes.includes('align-center'), true);
+  assert.equal(restored.classes.includes('head-right'), true);
+  assert.equal(restored.classes.includes('is-right'), false);
 });
 
 test('dragged widths persist and a subsequent panel width replaces them', async () => {
@@ -265,7 +269,7 @@ test('dragged widths persist and a subsequent panel width replaces them', async 
   assert.equal(JSON.parse(storage.get(key('drag'))).widths.name, 200);
   table.resize.setWidth('name', 180);
   table.unmount();
-  assert.equal(mount({ storageKey: 'drag' }).rendered.value[0].width, 180);
+  assert.equal(renderedColumns(mount({ storageKey: 'drag' }))[0].width, '180');
   assert.equal(listeners.size, 0);
 });
 
@@ -292,21 +296,26 @@ test('invalid caches are filtered and damaged or unknown versions fall back to d
     }),
   );
   const table = mount({ storageKey: 'bad' });
+  const cells = renderedColumns(table);
   assert.deepEqual(
-    table.rendered.value.map((col) => col.key),
+    cells.map((col) => col.key),
     ['age', 'name'],
   );
-  assert.equal(table.rendered.value[0].width, 80);
-  assert.equal(table.rendered.value[0].fixed, 'right');
-  assert.equal(table.rendered.value[1].headerAlign, 'right');
-  assert.equal(table.rendered.value[1].align, 'right');
+  assert.deepEqual(cells[0].classes, ['table-col', 'is-right']);
+  assert.equal(cells[0].width, '80');
+  assert.deepEqual(cells[1].classes, [
+    'table-col',
+    'is-static',
+    'align-right',
+    'head-right',
+  ]);
   assert.equal(table.height.value, '100%');
   assert.equal(table.rowHeight.value, 40);
 });
 
 test('SSR and blocked or full storage leave the table functional', async () => {
   delete globalThis.window;
-  assert.equal(mount({ storageKey: 'ssr' }).rendered.value.length, 2);
+  assert.equal(renderedColumns(mount({ storageKey: 'ssr' })).length, 2);
   globalThis.window = {};
   Object.defineProperty(globalThis.window, 'localStorage', {
     configurable: true,
@@ -317,7 +326,7 @@ test('SSR and blocked or full storage leave the table functional', async () => {
   const blocked = mount({ storageKey: 'blocked' });
   blocked.settings.toggleColumn('name');
   await nextTick();
-  assert.equal(blocked.rendered.value.length, 1);
+  assert.equal(renderedColumns(blocked).length, 1);
   Object.defineProperty(globalThis.window, 'localStorage', {
     value: {
       getItem: () => null,
@@ -329,7 +338,7 @@ test('SSR and blocked or full storage leave the table functional', async () => {
   const full = mount({ storageKey: 'full' });
   full.resize.setWidth('name', 220);
   await nextTick();
-  assert.equal(full.rendered.value[0].width, 220);
+  assert.equal(renderedColumns(full)[0].width, '220');
 });
 
 test('global injection enables all tables and isolates pages and table schemas', async () => {
@@ -342,7 +351,7 @@ test('global injection enables all tables and isolates pages and table schemas',
   users.unmount();
   const restored = mount();
   assert.deepEqual(restored.settings.getState().hiddenKeys, ['age']);
-  assert.equal(restored.rendered.value[0].width, 210);
+  assert.equal(renderedColumns(restored)[0].width, '210');
   // Source column order does not change the automatic identity.
   assert.deepEqual(
     mount({}, columns().reverse()).settings.getState().hiddenKeys,
@@ -398,7 +407,7 @@ test('explicit table keys override global keys and an empty key opts out', async
   assert.equal(JSON.parse(storage.get(key('custom'))).widths.name, 190);
   setupDisguise({ storageKey: 'another-account' });
   await nextTick();
-  assert.equal(explicit.rendered.value[0].width, 190);
+  assert.equal(renderedColumns(explicit)[0].width, '190');
   const saved = new Map(storage);
   const disabled = mount({ storageKey: '' });
   disabled.settings.toggleColumn('age');

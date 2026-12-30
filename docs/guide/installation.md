@@ -67,13 +67,9 @@ import 'element-plus/es/components/upload/style/css';
 import 'element-plus/es/components/calendar/style/css';
 ```
 
-部分展示组件使用了 Tailwind 工具类。使用方需要把构建产物加进 Tailwind 扫描范围：
+组件库自带的样式（含表格、上传、富文本、头像详情等展示组件）全部编译进 `disguise-ui/style.css`，**不需要 Tailwind**，也不需要把 `node_modules/disguise-ui` 加进任何扫描范围。取色走 Element Plus 的 CSS 变量，宿主换主题时组件跟着变。
 
-```js
-content: ['./node_modules/disguise-ui/dist/**/*.js'];
-```
-
-文档站已经配置了 Tailwind，所以这里的示例会按组件真实样式渲染。
+如果你在自己的 demo 页面里用工具类装饰组件外层，那属于宿主项目的配置，与组件库产物无关。
 
 ## 本地开发这份仓库
 

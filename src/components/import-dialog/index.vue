@@ -43,6 +43,11 @@ import {
   ElUpload,
 } from 'element-plus';
 
+import {
+  buildAcceptAttribute,
+  isFileAcceptedByRules,
+  normalizeAccept,
+} from '@/components/file-upload/composables/accept';
 import { requestClient } from '@/runtime/request';
 import { $t as t } from '@/runtime/i18n';
 
@@ -64,7 +69,7 @@ const props = withDefaults(defineProps<ImportDialogProps>(), {
   modelValue: false,
   parseFile: undefined,
   submitImport: undefined,
-  templateName: '导入模版',
+  templateName: undefined,
   uploadProps: () => ({}),
   templateShow: true,
 });
@@ -99,6 +104,14 @@ const progress = ref<number>(0);
 const progressMessage = ref<string>('');
 const result = ref<ImportDialogSubmitResult | null>(null);
 const parseToken = ref<number>(0);
+// 导入代次令牌：关闭或重置后丢弃在途结果与进度回调
+const submitToken = ref<number>(0);
+const templateDownloading = ref<boolean>(false);
+
+/** 模板文件名，缺省走多语言，避免硬编码文案 */
+const templateFileName = computed<string>(
+  () => props.templateName || t('components.importDialog.templateFileName'),
+);
 
 /** ****************************** 计算属性 ********************************/
 
@@ -125,13 +138,21 @@ const tipList = computed<string[]>(() => {
   ];
 });
 
-// 接受的文件后缀
-const acceptText = computed<string>(() => props.accept.join(','));
+// 接受的文件类型，与文件选择器、上传前校验共用同一份归一化结果
+const acceptRules = computed(() => normalizeAccept(props.accept));
+
+const acceptText = computed<string>(() =>
+  buildAcceptAttribute(acceptRules.value),
+);
 
 // 上传区展示的文件类型
 const acceptLabel = computed<string>(() => {
-  return props.accept
-    .map((item) => item.replace(/^\./, '').toUpperCase())
+  return acceptRules.value
+    .map((rule) =>
+      rule.kind === 'suffix'
+        ? rule.value.replace(/^\./, '').toUpperCase()
+        : rule.attribute,
+    )
     .join('、');
 });
 
@@ -194,6 +215,20 @@ const resultDescription = computed<string>(() => {
     : t('components.importDialog.errorDescription');
 });
 
+// 结果页的成功/失败条数，接口未返回计数时为空
+const resultCountsText = computed<string>(() => {
+  const successCount = result.value?.successCount;
+  const failureCount = result.value?.failureCount;
+  if (typeof successCount !== 'number' && typeof failureCount !== 'number') {
+    return '';
+  }
+
+  return t('components.importDialog.resultCountSummary', {
+    success: typeof successCount === 'number' ? successCount : 0,
+    failure: typeof failureCount === 'number' ? failureCount : 0,
+  });
+});
+
 // 跳过的流程步骤
 const skipPreview = computed(() => props.skipSteps.includes('preview'));
 const skipMapping = computed(() => props.skipSteps.includes('mapping'));
@@ -247,6 +282,7 @@ watch(
     modalApi.close();
     fullscreen.value = false;
     modalApi.setState({ fullscreen: false });
+    submitToken.value += 1;
 
     if (oldVisible && props.resetOnClose) {
       resetDialogState();
@@ -260,6 +296,7 @@ watch(
 // 重置弹窗状态
 function resetDialogState() {
   parseToken.value += 1;
+  submitToken.value += 1;
   currentStep.value = 'upload';
   selectedFile.value = null;
   displayFileName.value = '';
@@ -309,6 +346,9 @@ async function handleDownloadTemplate() {
     return;
   }
 
+  if (templateDownloading.value) return;
+  templateDownloading.value = true;
+
   try {
     const response = await requestClient.download<RequestResponse<Blob>>(
       normalizeRequestUrl(props.templateUrl),
@@ -322,7 +362,7 @@ async function handleDownloadTemplate() {
     downloadFileFromBlob({
       fileName: resolveDownloadFileName(
         contentDisposition,
-        props.templateName || 'import-template.xlsx',
+        templateFileName.value || 'import-template.xlsx',
       ),
       source: response.data,
     });
@@ -333,6 +373,8 @@ async function handleDownloadTemplate() {
         t('components.importDialog.templateDownloadError'),
       ),
     );
+  } finally {
+    templateDownloading.value = false;
   }
 }
 
@@ -400,19 +442,9 @@ function validateFile(file: File): boolean {
     return false;
   }
 
-  if (!props.accept.length) return true;
+  if (!acceptRules.value.length) return true;
 
-  const fileName = file.name.toLowerCase();
-  const fileType = file.type.toLowerCase();
-  const isAllowed = props.accept.some((acceptItem) => {
-    const acceptValue = acceptItem.toLowerCase();
-    if (acceptValue.startsWith('.')) {
-      return fileName.endsWith(acceptValue);
-    }
-    return fileType === acceptValue;
-  });
-
-  if (!isAllowed) {
+  if (!isFileAcceptedByRules(acceptRules.value, file)) {
     ElMessage.error(
       t('components.importDialog.fileTypeInvalid', {
         types: acceptLabel.value,
@@ -649,6 +681,9 @@ async function handleDirectImport() {
   progress.value = 8;
   progressMessage.value = t('components.importDialog.importingStart');
 
+  const token = ++submitToken.value;
+  const onProgress = createProgressHandler(token);
+
   try {
     const response = await requestClient.upload<unknown>(
       normalizeRequestUrl(props.api),
@@ -659,10 +694,11 @@ async function handleDirectImport() {
       {
         onUploadProgress: (event: { loaded: number; total?: number }) => {
           if (!event.total) return;
-          handleProgress(8 + Math.round((event.loaded / event.total) * 84));
+          onProgress(8 + Math.round((event.loaded / event.total) * 84));
         },
       },
     );
+    if (token !== submitToken.value) return;
     const submitResult = normalizeImportResult(response);
 
     progress.value = 100;
@@ -674,6 +710,7 @@ async function handleDirectImport() {
       emit('error', submitResult);
     }
   } catch (error) {
+    if (token !== submitToken.value) return;
     const errorResult: ImportDialogSubmitResult = {
       success: false,
       detail: getErrorMessage(error, t('components.importDialog.importError')),
@@ -683,7 +720,9 @@ async function handleDirectImport() {
     result.value = errorResult;
     emit('error', error instanceof Error ? error : errorResult);
   } finally {
-    importing.value = false;
+    if (token === submitToken.value) {
+      importing.value = false;
+    }
   }
 }
 
@@ -705,6 +744,14 @@ function handleProgress(nextProgress: number, message?: string) {
   if (message) {
     progressMessage.value = message;
   }
+}
+
+// 绑定导入代次，关闭或重新提交后的进度回调不再生效
+function createProgressHandler(token: number) {
+  return (nextProgress: number, message?: string) => {
+    if (token !== submitToken.value) return;
+    handleProgress(nextProgress, message);
+  };
 }
 
 // 执行导入
@@ -730,6 +777,9 @@ async function handleImport() {
   progress.value = 8;
   progressMessage.value = t('components.importDialog.importingStart');
 
+  const token = ++submitToken.value;
+  const onProgress = createProgressHandler(token);
+
   try {
     if (!props.submitImport) {
       throw new Error(t('components.importDialog.submitImportMissing'));
@@ -740,8 +790,9 @@ async function handleImport() {
       mode: selectedMode.value,
       sheet: selectedSheet.value,
       mappings: mappings.value,
-      onProgress: handleProgress,
+      onProgress,
     });
+    if (token !== submitToken.value) return;
 
     progress.value = 100;
     result.value = submitResult;
@@ -752,6 +803,7 @@ async function handleImport() {
       emit('error', submitResult);
     }
   } catch (error) {
+    if (token !== submitToken.value) return;
     const errorResult: ImportDialogSubmitResult = {
       success: false,
       detail:
@@ -764,7 +816,9 @@ async function handleImport() {
     result.value = errorResult;
     emit('error', error instanceof Error ? error : errorResult);
   } finally {
-    importing.value = false;
+    if (token === submitToken.value) {
+      importing.value = false;
+    }
   }
 }
 </script>
@@ -892,6 +946,7 @@ async function handleImport() {
           <button
             type="button"
             class="import-dialog__download-button"
+            :disabled="templateDownloading"
             @click="handleDownloadTemplate"
           >
             {{ t('components.importDialog.downloadTemplate') }}
@@ -1037,6 +1092,9 @@ async function handleImport() {
         <div class="import-dialog__result-title">{{ resultTitle }}</div>
         <div class="import-dialog__result-description">
           {{ resultDescription }}
+        </div>
+        <div v-if="resultCountsText" class="import-dialog__result-counts">
+          {{ resultCountsText }}
         </div>
         <div v-if="result?.detail" class="import-dialog__result-detail">
           {{ result.detail }}
@@ -1303,6 +1361,11 @@ async function handleImport() {
   border: none;
 }
 
+.import-dialog__download-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .import-dialog__tips {
   padding: 10px 12px;
   background: var(--color-bg-hover);
@@ -1425,6 +1488,7 @@ async function handleImport() {
 .import-dialog__progress-description,
 .import-dialog__progress-hint,
 .import-dialog__result-description,
+.import-dialog__result-counts,
 .import-dialog__result-detail {
   font-size: 13px;
   line-height: 22px;
@@ -1496,6 +1560,12 @@ async function handleImport() {
 
 .import-dialog__result-detail {
   margin-top: 6px;
+}
+
+.import-dialog__result-counts {
+  margin-top: 6px;
+  font-weight: 500;
+  color: var(--color-text-primary);
 }
 
 .import-dialog__footer {

@@ -2,7 +2,7 @@
 
 带搜索、分页和单选/多选能力的弹窗列表。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_8-asyncselect-与-dialoglist-远程选人选供应商)。列上的 `search` 元数据生成弹窗内搜索表单，`filter-params` 与搜索值合并后交给 `fetcher`；多选与单选各一份，确认时 `update:modelValue` 回传 key、`@confirm` 回传行对象。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#async-select-dialog-list)。列上的 `search` 元数据生成弹窗内搜索表单，`filter-params` 与搜索值合并后交给 `fetcher`；多选与单选各一份，确认时 `update:modelValue` 回传 key、`@confirm` 回传行对象。
 
 <script setup>
 import Basic from './demos/dialog-list-basic.vue'
@@ -46,19 +46,19 @@ import singleSource from './demos/dialog-list-single.vue?raw'
 
 ## Props
 
-| 名称           | 类型                                    | 默认值    | 说明                                                                    |
-| -------------- | --------------------------------------- | --------- | ----------------------------------------------------------------------- |
-| `visible`      | `boolean`                               | —         | 弹窗显隐                                                                |
-| `modelValue`   | `any \| any[]`                          | —         | 当前选中值                                                              |
-| `multiple`     | `boolean`                               | `true`    | 是否多选                                                                |
-| `fetcher`      | `(params) => Promise<{ items, total }>` | —         | 分页取数函数，接收 `{ page, per_page, params }`                         |
-| `columns`      | `DialogListColumn[]`                    | `[]`      | 列配置，可附带 `search` 搜索元数据                                      |
-| `rowKey`       | `string`                                | `'id'`    | 行唯一字段                                                              |
-| `dialogTitle`  | `string`                                | `''`      | 弹窗标题                                                                |
-| `dialogWidth`  | `number \| string`                      | `'960px'` | 弹窗宽度，实现是拼 `w-[…]` 动态类；宿主未生成对应 Tailwind 样式时不生效 |
-| `tableHeight`  | `number`                                | `420`     | 表格高度                                                                |
-| `perPage`      | `number`                                | `20`      | 每页条数                                                                |
-| `filterParams` | `Record<string, any>`                   | `{}`      | 额外筛选条件，与搜索值合并进 `params`                                   |
+| 名称           | 类型                                    | 默认值    | 说明                                                                                        |
+| -------------- | --------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
+| `visible`      | `boolean`                               | —         | 弹窗显隐                                                                                    |
+| `modelValue`   | `any \| any[]`                          | —         | 当前选中值                                                                                  |
+| `multiple`     | `boolean`                               | `true`    | 是否多选                                                                                    |
+| `fetcher`      | `(params) => Promise<{ items, total }>` | —         | 分页取数函数，接收 `{ page, per_page, params }`                                             |
+| `columns`      | `DialogListColumn[]`                    | `[]`      | 列配置，可附带 `search` 搜索元数据                                                          |
+| `rowKey`       | `string`                                | `'id'`    | 行唯一字段                                                                                  |
+| `dialogTitle`  | `string`                                | `''`      | 弹窗标题                                                                                    |
+| `dialogWidth`  | `number \| string`                      | `'960px'` | 弹窗宽度；数字按 px 处理，字符串原样使用，空值回退 `960px`，最终作为弹窗容器的 `width` 生效 |
+| `tableHeight`  | `number`                                | `420`     | 表格高度                                                                                    |
+| `perPage`      | `number`                                | `20`      | 每页条数                                                                                    |
+| `filterParams` | `Record<string, any>`                   | `{}`      | 额外筛选条件，与搜索值合并进 `params`                                                       |
 
 ## Events
 

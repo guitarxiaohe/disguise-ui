@@ -3,24 +3,37 @@ import type { DialogListColumn } from '@/components/dialog-list/index.type';
 
 import type {
   AsyncSelectDataFetcher,
+  AsyncSelectDetailFetcher,
   AsyncSelectFetchParams,
   SelectVal,
 } from './async-select.type';
 
-import { computed, nextTick, ref, useAttrs, useId, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  ref,
+  useAttrs,
+  useId,
+  watch,
+  watchEffect,
+} from 'vue';
 
 import moreDotIcon from '@/assets/svgs/more-dot.svg';
 import DialogList from '@/components/dialog-list/index.vue';
 import { useDictData } from '@/composables/use-dict-data';
 import { Loading } from '@element-plus/icons-vue';
-import { ElIcon, ElSelectV2 } from 'element-plus';
+import { ElButton, ElIcon, ElSelectV2 } from 'element-plus';
 
+import { warnOnce } from '@/runtime/dev';
 import { $t as t } from '@/runtime/i18n';
 
 import {
   loadMissingSelectedOptions,
   resolveSelectedLabel,
 } from './async-select.utils';
+
+// 宿主透传的 id/aria-* 只能有一个落点，见下方 rootAttrs / selectAttrs 的拆分
+defineOptions({ inheritAttrs: false });
 
 /** ****************************** 类型 ********************************/
 
@@ -48,6 +61,12 @@ const props = withDefaults(
     dictCode?: string;
     /** 对话框列表的列配置 */
     columns?: DialogListColumn[];
+    /** 是否显示「从弹窗中选择」入口；不传时沿用「配了 columns 就开启」 */
+    dialogSelect?: boolean;
+    /** 固定的附加查询条件，随每次取数一起给 fetcher */
+    params?: Record<string, any>;
+    /** 已选值的批量详情查询；不传时复用 fetcher 的 selectedValues 协议 */
+    detailFetcher?: AsyncSelectDetailFetcher;
     /** 选项值字段名，默认 'id' */
     valueKey?: string;
     /** 选项标签字段名，根据 columns 第一列自动推断 */
@@ -62,6 +81,9 @@ const props = withDefaults(
   }>(),
   {
     dictCode: undefined,
+    detailFetcher: undefined,
+    dialogSelect: undefined,
+    params: undefined,
     multiple: false,
     fetcher: undefined,
     options: () => [],
@@ -79,6 +101,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:modelValue': [v: SelectVal];
   change: [v: SelectVal, rows: Record<string, any>[]];
+  /** 取数失败，宿主可弹自己的提示；组件内已给出可重试的空态 */
+  error: [cause: unknown];
 }>();
 
 const { options: dictOptions } = useDictData(() => props.dictCode);
@@ -108,9 +132,40 @@ const loadingMore = ref(false);
 const hasMore = ref(true);
 const searchKeyword = ref('');
 const dropdownOpen = ref(false);
+const loadError = ref(false);
+/** 失败页码：首屏失败重开首屏，翻页失败只补那一页 */
+const failedPage = ref(0);
+const pendingBackfill = ref(false);
 const isAsync = computed(() => typeof props.fetcher === 'function');
-const firstPageRequests = new Map<string, Promise<void>>();
+const firstPageRequests = new Map<string, Promise<boolean>>();
 let loadedFirstPageKey: null | string = null;
+/** 每次重载首屏 +1，在途翻页与回显补全据此判断自己是否已经过期 */
+let requestGeneration = 0;
+let backfillGeneration = 0;
+
+/**
+ * 数据源优先级 fetcher > dictCode > options（与既有实现一致），
+ * 这里显式化并在 dev 期提示重复配置，而不是让宿主猜命中的是哪个分支。
+ */
+const dataSource = computed<'dict' | 'local' | 'none' | 'remote'>(() => {
+  if (props.fetcher) return 'remote';
+  if (props.dictCode) return 'dict';
+  if (props.options?.length) return 'local';
+  return 'none';
+});
+watchEffect(() => {
+  const configured = [
+    props.fetcher && 'fetcher',
+    props.dictCode && 'dictCode',
+    props.options?.length && 'options',
+  ].filter((name): name is string => !!name);
+  if (configured.length > 1) {
+    warnOnce(
+      'async-select:data-source',
+      `数据源重复配置（${configured.join(' / ')}），实际按 ${dataSource.value} 取数`,
+    );
+  }
+});
 
 /** 下拉浮层被传送到 body，用实例级类名定位本实例的虚拟列表滚动容器。 */
 const popperScope = `async-select-${useId()}`;
@@ -121,10 +176,36 @@ const popperClass = computed(() => {
     ? `${popperScope} ${incoming}`
     : popperScope;
 });
+/** class/style 留在外层容器，其余属性给真正的输入控件，避免 DOM id 与样式落双份 */
+const rootAttrs = computed(() => ({ class: attrs.class, style: attrs.style }));
+const selectAttrs = computed(() => {
+  const {
+    class: _class,
+    style: _style,
+    ...rest
+  } = attrs as Record<string, any>;
+  return rest;
+});
+
+/** 选项里带回的记录，宿主据此回填关联字段（明细行的 fill 依赖它） */
+function recordsFor(value: SelectVal): Record<string, any>[] {
+  const wanted = Array.isArray(value) ? value : [value];
+  const rows: Record<string, any>[] = [];
+  for (const option of selectOptions.value) {
+    const raw = option.label?.raw;
+    if (raw && wanted.some((item) => sameValue(item, option.value))) {
+      rows.push(raw);
+    }
+  }
+  return rows;
+}
 
 const innerValue = computed<SelectVal>({
   get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
+  set: (v) => {
+    emit('update:modelValue', v);
+    emit('change', v, recordsFor(v));
+  },
 });
 
 const activeValues = computed<Array<number | string>>(() => {
@@ -254,14 +335,17 @@ async function loadFirstPage(force = false) {
     return;
   }
 
+  const generation = ++requestGeneration;
   currentPage.value = 1;
-  allItems.value = [];
   hasMore.value = true;
-  const request = loadPage(1, keyword);
+  loadError.value = false;
+  failedPage.value = 0;
+  const request = loadPage(1, keyword, generation);
   firstPageRequests.set(requestKey, request);
   try {
-    await request;
-    if ((searchKeyword.value || undefined) === keyword) {
+    const applied = await request;
+    // 失败时不记「已加载」，否则重新展开下拉再也不会重试
+    if (applied && (searchKeyword.value || undefined) === keyword) {
       loadedFirstPageKey = requestKey;
     }
   } finally {
@@ -275,14 +359,19 @@ async function loadNextPage(direction: 'bottom' | 'left' | 'right' | 'top') {
   // 顶部触边同样会 emit end-reached，只有滚到底才是翻页。
   if (direction !== 'bottom') return;
   if (loadingFirst.value || loadingMore.value || !hasMore.value) return;
-  await loadPage(currentPage.value + 1);
+  await loadPage(
+    currentPage.value + 1,
+    searchKeyword.value || undefined,
+    requestGeneration,
+  );
 }
 
 async function loadPage(
   page: number,
-  keyword = searchKeyword.value || undefined,
-) {
-  if (!props.fetcher) return;
+  keyword: undefined | string,
+  generation: number,
+): Promise<boolean> {
+  if (!props.fetcher) return false;
   const isFirstPage = page === 1;
   if (isFirstPage) loadingFirst.value = true;
   else loadingMore.value = true;
@@ -291,9 +380,12 @@ async function loadPage(
       page,
       per_page: props.perPage,
       keyword,
+      ...(props.params ? { params: props.params } : {}),
     });
+    // 更晚一次首屏加载已经重来，旧回包既不能覆盖列表也不能改写加载态
+    if (generation !== requestGeneration) return false;
     // An older search must not replace the results for a newer keyword.
-    if ((searchKeyword.value || undefined) !== keyword) return;
+    if ((searchKeyword.value || undefined) !== keyword) return false;
     const items = result.items ?? [];
     if (isFirstPage) {
       allItems.value = items;
@@ -301,13 +393,38 @@ async function loadPage(
       appendItems(items);
     }
     currentPage.value = page;
-    // 远程数据源必须以接口返回的 total 判断是否还有下一页，避免最后一页
-    // 恰好等于 perPage 时继续请求，也避免接口不足一页时提前停止。
-    hasMore.value = page * props.perPage < Number(result.total ?? 0);
+    failedPage.value = 0;
+    // 接口在非首页常省略 total，用「这一页是否满页」兜底，否则会提前停止翻页。
+    const total = Number(result.total);
+    hasMore.value = Number.isFinite(total)
+      ? page * props.perPage < total
+      : items.length >= props.perPage;
+    return true;
+  } catch (error) {
+    if (generation !== requestGeneration) return false;
+    loadError.value = true;
+    failedPage.value = page;
+    // 失败后暂停自动翻页，否则每次触底都会重打同一个坏请求
+    hasMore.value = false;
+    emit('error', error);
+    return false;
   } finally {
-    if (isFirstPage) loadingFirst.value = false;
-    else loadingMore.value = false;
+    if (generation === requestGeneration) {
+      if (isFirstPage) loadingFirst.value = false;
+      else loadingMore.value = false;
+    }
   }
+}
+
+function retryLoad() {
+  const page = failedPage.value || 1;
+  failedPage.value = 0;
+  loadError.value = false;
+  if (page === 1) {
+    void loadFirstPage(true);
+    return;
+  }
+  void loadPage(page, searchKeyword.value || undefined, requestGeneration);
 }
 
 /** ****************************** 下拉开关 ********************************/
@@ -326,6 +443,7 @@ async function onDropdownVisible(visible: boolean) {
 watch(
   [activeValues, resolvedOptions],
   async ([values, localOptions]) => {
+    const generation = ++backfillGeneration;
     if (values.length === 0) {
       selectedOpts.value = [];
       return;
@@ -337,20 +455,36 @@ watch(
         )
         .map(toOpt),
     );
-    if (!isAsync.value || !props.fetcher) return;
-    const options = await loadMissingSelectedOptions({
-      activeValues: values,
-      selectedValues: selectedOpts.value.map((item) => item.value),
-      loadRows: (selectedValues) =>
-        props.fetcher!({
-          page: 1,
-          per_page: Math.max(selectedValues.length, 1),
-          selectedValues,
-        }).then((r) => r.items ?? []),
-      resolveValue,
-      toOption: toOpt,
-    });
-    appendSelectedOptions(options);
+    const fetcher = props.fetcher;
+    if (!isAsync.value || !fetcher) return;
+    pendingBackfill.value = true;
+    try {
+      const options = await loadMissingSelectedOptions({
+        activeValues: values,
+        selectedValues: selectedOpts.value.map((item) => item.value),
+        loadRows: async (selectedValues) => {
+          if (props.detailFetcher) return props.detailFetcher(selectedValues);
+          const result = await fetcher({
+            page: 1,
+            per_page: Math.max(selectedValues.length, 1),
+            selectedValues,
+            ...(props.params ? { params: props.params } : {}),
+          });
+          return result.items ?? [];
+        },
+        resolveValue,
+        toOption: toOpt,
+      });
+      // 期间清空或换过选择，迟到的补全结果不该把旧选项塞回去
+      if (generation !== backfillGeneration) return;
+      appendSelectedOptions(options);
+    } catch (error) {
+      if (generation !== backfillGeneration) return;
+      loadError.value = true;
+      emit('error', error);
+    } finally {
+      if (generation === backfillGeneration) pendingBackfill.value = false;
+    }
   },
   { immediate: true },
 );
@@ -377,7 +511,10 @@ function onDialogConfirm(rows: Record<string, any>[]) {
 
 async function loadDialogPage(params: AsyncSelectFetchParams) {
   if (props.fetcher) {
-    const result = await props.fetcher(params);
+    const result = await props.fetcher({
+      ...params,
+      params: { ...(props.params ?? {}), ...(params.params ?? {}) },
+    });
     return { items: result.items ?? [], total: result.total };
   }
   const keyword = params.keyword?.trim().toLowerCase();
@@ -398,17 +535,33 @@ const computedPlaceholder = computed(
   () => props.placeholder || t('components.asyncSelect.placeholder'),
 );
 const computedDialogTitle = computed(
-  () => props.dialogTitle || t('components.asyncSelect.placeholder'),
+  () => props.dialogTitle || t('components.asyncSelect.dialogSelect'),
 );
+const showDialogSelect = computed(
+  () => props.dialogSelect ?? props.columns.length > 0,
+);
+/** key 未补齐时退回裸值，不把 key 路径渲染到界面上 */
+const unknownOptionLabel = computed(() => {
+  const key = 'components.asyncSelect.unknownOption';
+  const text = t(key);
+  return text === key ? '' : text;
+});
+/** 候选项命中时 label 是内部对象，回退成裸值说明这条值还没被解析出来 */
+function displayLabel(label: unknown) {
+  if (label && typeof label === 'object') return resolveSelectedLabel(label);
+  if (pendingBackfill.value) return t('components.asyncSelect.loading');
+  return unknownOptionLabel.value || resolveSelectedLabel(label);
+}
 
 defineExpose({
   reload: () => loadFirstPage(true),
+  retry: retryLoad,
   allItems,
 });
 </script>
 
 <template>
-  <div class="async-select">
+  <div class="async-select" v-bind="rootAttrs">
     <ElSelectV2
       v-model="innerValue"
       class="async-select__select"
@@ -432,7 +585,7 @@ defineExpose({
       "
       :placeholder="computedPlaceholder"
       :disabled="disabled"
-      v-bind="$attrs"
+      v-bind="selectAttrs"
       :popper-class="popperClass"
       @visible-change="onDropdownVisible"
       @end-reached="loadNextPage"
@@ -445,8 +598,14 @@ defineExpose({
             :src="slotProps.label.flag"
             alt=""
           />
-          <span class="async-select__value-text">
-            {{ resolveSelectedLabel(slotProps?.label) }}
+          <span
+            class="async-select__value-text"
+            :class="{
+              'is-unknown':
+                !slotProps?.label || typeof slotProps.label !== 'object',
+            }"
+          >
+            {{ displayLabel(slotProps?.label) }}
           </span>
         </span>
       </template>
@@ -471,19 +630,25 @@ defineExpose({
           </p>
         </div>
       </template>
-      <template v-if="loadingMore" #footer>
-        <span class="async-select__loading-more">
+      <template v-if="loadingMore || loadError" #footer>
+        <span v-if="loadingMore" class="async-select__loading-more">
           <ElIcon class="is-loading" :size="13">
             <Loading />
           </ElIcon>
           {{ t('components.asyncSelect.loading') }}
+        </span>
+        <span v-else class="async-select__load-failed">
+          {{ t('components.asyncSelect.loadFailed') }}
+          <ElButton link type="primary" @mousedown.prevent @click="retryLoad">
+            {{ t('components.asyncSelect.retry') }}
+          </ElButton>
         </span>
       </template>
     </ElSelectV2>
 
     <!-- 弹窗选择按钮 -->
     <button
-      v-if="columns.length > 0"
+      v-if="showDialogSelect"
       type="button"
       class="async-select__inner-trigger"
       :class="{ 'is-disabled': disabled }"
@@ -498,7 +663,7 @@ defineExpose({
 
     <!-- 弹窗列表 -->
     <DialogList
-      v-if="columns.length > 0"
+      v-if="showDialogSelect"
       :visible="dialogVisible"
       :columns="columns"
       :model-value="modelValue"
@@ -627,13 +792,18 @@ defineExpose({
   color: var(--color-text-secondary);
 }
 
-.async-select__loading-more {
+.async-select__loading-more,
+.async-select__load-failed {
   display: flex;
   gap: 6px;
   align-items: center;
   justify-content: center;
   font-size: 12px;
   color: var(--color-text-secondary);
+}
+
+.async-select__value-text.is-unknown {
+  color: var(--el-text-color-placeholder);
 }
 
 .async-select

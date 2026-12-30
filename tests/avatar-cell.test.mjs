@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
-import { createRenderer, h, nextTick, reactive } from 'vue';
+import { h, nextTick, reactive } from 'vue';
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query';
-import { createServer } from 'vite';
 
-const server = await createServer({
-  server: { middlewareMode: true, hmr: false },
-});
+import {
+  collectText,
+  createAppWithInstance,
+  createTestRenderer,
+} from './helpers/record-renderer.mjs';
+import { createTestServer } from './helpers/vite-server.mjs';
+
+const server = await createTestServer('avatar-cell', {});
 after(() => server.close());
 const { setupDisguise } = await server.ssrLoadModule('/src/setup.ts');
 const { useAvatarCell } = await server.ssrLoadModule(
@@ -20,19 +24,8 @@ const { applyColumnSlots } = await server.ssrLoadModule(
   '/src/components/table-entity/utils/column-slots.ts',
 );
 
-// Mount real Vue scopes and query observers without depending on a browser DOM.
-const renderer = createRenderer({
-  patchProp() {},
-  insert() {},
-  remove() {},
-  createElement: () => ({}),
-  createText: () => ({}),
-  createComment: () => ({}),
-  setText() {},
-  setElementText() {},
-  parentNode: () => null,
-  nextSibling: () => null,
-});
+// 渲染器会记录属性与文本，断言渲染结果时不会因为空实现而恒为真。
+const { renderer } = createTestRenderer();
 const apps = [];
 const clients = [];
 afterEach(() => {
@@ -52,16 +45,30 @@ function queryClient() {
 function mountCell(input, client) {
   const props = reactive(input);
   let data;
-  const app = renderer.createApp({
-    setup() {
+  const mounted = createAppWithInstance(
+    renderer,
+    () =>
+      h(
+        'div',
+        {
+          class: [
+            'avatar-cell',
+            data.value.enableDrawer ? 'avatar-cell--link' : '',
+          ],
+          'data-name': data.value.name ?? '',
+          'data-src': data.value.src ?? '',
+        },
+        [h('span', data.value.nickName ?? '')],
+      ),
+    // 必须在 setup 阶段调用，query observer 才会挂到这个作用域上
+    () => {
       data = useAvatarCell(props);
-      return () => h('div');
     },
-  });
-  if (client) app.use(VueQueryPlugin, { queryClient: client });
-  app.mount({});
-  apps.push(app);
-  return { props, data };
+  );
+  if (client) mounted.app.use(VueQueryPlugin, { queryClient: client });
+  mounted.app.mount(mounted.root);
+  apps.push(mounted.app);
+  return { props, data, root: mounted.root };
 }
 
 async function until(condition) {
@@ -116,6 +123,26 @@ test('inline avatar data works without a query plugin, including old aliases and
   });
   const avatar = { shape: 'square' };
   assert.deepEqual(mountCell({ row: { avatar } }).data.value.avatar, avatar);
+});
+
+test('resolved avatar reaches the rendered attributes and classes', async () => {
+  configure();
+  const { props, root } = mountCell(
+    { field: 'createBy', value: 'admin' },
+    queryClient(),
+  );
+  const cell = root.children[0];
+  assert.equal(cell.props['data-name'], 'admin');
+  assert.equal(cell.props['data-src'], '');
+  assert.equal(cell.props.class.includes('avatar-cell--link'), false);
+  await until(() => cell.props['data-src'] === '/admin.png');
+  assert.equal(cell.props['data-name'], 'admin');
+  assert.equal(cell.props.class.includes('avatar-cell--link'), true);
+  assert.equal(collectText(cell.children[0]), '管理员');
+  props.value = 'missing';
+  // 渲染属性只在下一轮 patch 后更新，这里等 re-render 而不是等数据。
+  await until(() => cell.props['data-name'] === 'missing');
+  assert.equal(cell.props['data-src'], '');
 });
 
 test('unconfigured columns preserve the legacy merge-before-alias precedence', () => {

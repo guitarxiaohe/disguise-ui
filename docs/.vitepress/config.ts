@@ -1,7 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath, URL } from 'node:url';
 
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitepress';
+
+// 只注入版本号，避免把整份 package.json 打进文档站产物。
+const pkgVersion: string = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL('../../package.json', import.meta.url)),
+    'utf8',
+  ),
+).version;
 
 export default defineConfig({
   head: [['link', { rel: 'icon', href: '/favicon.svg' }]],
@@ -93,6 +102,10 @@ export default defineConfig({
             },
             { text: 'FileUpload 文件上传', link: '/components/file-upload' },
             { text: 'DialogList 弹窗列表', link: '/components/dialog-list' },
+            {
+              text: 'EditableSubTable 明细行',
+              link: '/components/editable-sub-table',
+            },
           ],
         },
         {
@@ -124,6 +137,8 @@ export default defineConfig({
     },
   },
   vite: {
+    // 更新通知要同时显示包版本与构建时间，见 theme/components/UpdateNotification.vue
+    define: { __DISGUISE_PKG_VERSION__: JSON.stringify(pkgVersion) },
     plugins: [tailwindcss()],
     resolve: {
       alias: {

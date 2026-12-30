@@ -41,6 +41,8 @@ export type CrudPageSearchFormProps = {
   labelAlign?: 'center' | 'left' | 'right';
   labelPosition?: 'left' | 'right' | 'top';
   labelWidth?: number | string;
+  /** 查询区默认 create；只用于字段回调，显隐不受它影响 */
+  mode?: SchemaFormMode;
   schema?: SearchFormItem[];
   showActions?: boolean;
 };
@@ -97,15 +99,26 @@ export type CrudPageBatchDeleteHandler = (
 
 export type OnExport = {
   rows: CrudPageRecord[];
+  /** @deprecated 拼写有误，请改用 queryParams；两者同时给出同样的值 */
   queryParmas: SearchFormValues;
+  /** 当前生效的查询条件，与表格请求用的是同一份归一化结果 */
+  queryParams: SearchFormValues;
 };
-export type CrudPageBatchExportHandler = (a: OnExport) => Record<string, any>;
+export type CrudPageBatchExportHandler = (
+  a: OnExport,
+) => CrudPageRecord[] | Record<string, any> | undefined | void;
 
 export type ExportConfig = {
-  url: string;
+  /** 导出地址；未配置时回退 CrudPage 的 exportUrl */
+  url?: string;
   name: string;
   method?: string;
-  onExport: CrudPageBatchExportHandler;
+  /** 勾选行的主键字段，默认取 CrudPage 的 rowKey */
+  idKey?: string;
+  /** 默认 false；置为 true 才把勾选行主键写进请求体的 ids */
+  includeSelectedIds?: boolean;
+  /** 未传 onExport 时按当前查询条件提交 */
+  onExport?: CrudPageBatchExportHandler;
 };
 
 export type CrudPageToolbarHandler = () =>
@@ -172,9 +185,14 @@ export type CrudPageProps = {
 export type CrudPageExpose = {
   clearSelection: () => void | undefined;
   close: () => void;
+  /**
+   * @deprecated 直接调用 open() 会绕过 currentMode 与 currentRow 的同步，
+   * 提交时仍带上一行的上下文；请改用 openCreate、openEdit、openView、openCopy。
+   */
   drawerApi: DrawerFormPageApi<DrawerFormValues>;
   getSearchValues: () => SearchFormValues;
   getSelectedRows: () => CrudPageRecord[];
+  openCopy: (row: CrudPageRecord) => Promise<void>;
   openCreate: () => Promise<void>;
   openEdit: (row: CrudPageRecord) => Promise<void>;
   openView: (row: CrudPageRecord) => Promise<void>;

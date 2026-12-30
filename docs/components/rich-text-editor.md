@@ -2,7 +2,7 @@
 
 基于 Tiptap 的编辑器，支持字体、字号、标题、对齐、颜色、链接、表格和图片。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_10-richtexteditor-详情编辑与图片操作)。独立编辑器 + 自定义工具栏：按钮形态（`icon` / `order` / 函数式 `visible` / `disabled`）与组件形态（收到 `context` 与 `disabled`），并覆盖图片拖拽缩放、精确宽高，以及上传失败后保留原位提供「重试 / 删除」。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#rich-text-editor)。独立编辑器 + 自定义工具栏：按钮形态（`icon` / `order` / 函数式 `visible` / `disabled`）与组件形态（收到 `context` 与 `disabled`），并覆盖图片拖拽缩放、精确宽高，以及上传失败后保留原位提供「重试 / 删除」。
 
 <script setup>
 import Basic from './demos/rich-text-editor-basic.vue'
@@ -31,6 +31,12 @@ import imageResizeSource from './demos/rich-text-editor-image-resize.vue?raw'
 
 编辑器会保留导入 HTML 中的嵌套 `div`、块级 `class`/`style`、图片样式和 `h1` 到 `h6` 标题。未被编辑器 schema 支持的特殊标签仍会按 Tiptap 规则转换或剥离。
 
+一次选择的图片超过 `imageUploadConcurrency` 时不会并发全发，多出来的排在队列里显示「等待上传」，前面的完成或失败后自动补位；等待中与在途的行都有「取消上传」按钮，取消只让这一条作废（在途回包不再写回进度与结果），已成功的图片不受影响。取消和失败的行可以「重新上传」复用原文件重试，已完成的行则提供「删除」。「重新上传」只在失败与已取消两种状态出现，成功的行不会再持有原文件。
+
+体积与数量限制由 `imageMaxSize`、`imageMaxCount` 决定：选择或拖入的图片超出限制时按次汇总提示一次，不会逐张刷屏，超出的图片不插入。粘贴 HTML 中内嵌的 base64 图片同样按 `imageMaxSize` 判断，超过阈值的会被丢弃并提示改用图片按钮上传，避免整段 base64 写进文档撑大 `v-model`。
+
+链接与图片地址都走协议白名单：链接允许 `http`、`https`、`mailto`、`tel`，图片允许 `http`、`https`、`blob` 与 `data:image/*`。以 `.`、`/`、`#`、`?` 开头的相对路径原样保留，图片的裸相对地址（`assets/a.png`）交给宿主 `imageBaseUrl` 拼接，链接的裸域名会补上 `https://`；其余带协议但不在白名单内的地址（如 `javascript:`）在插入链接、插入图片和粘贴清洗时统一拦下。
+
 点击工具栏的链接按钮可配置 URL、显示文字、标题及打开方式（当前窗口或新窗口）。选中文字后插入链接会保留原有格式；未选中文字时，会在光标处插入显示文字，留空时使用 URL。点击编辑区中的已有链接，或将光标放在链接内再点击链接按钮，可回填并修改配置，也可移除链接。取消弹窗不会修改内容。
 
 字体与字号下拉框作用于当前选区；没有选区时作用于接下来输入的文字。选择 `System Font` 可恢复默认字体。
@@ -43,18 +49,23 @@ import imageResizeSource from './demos/rich-text-editor-image-resize.vue?raw'
   </DemoBlock>
 </ClientOnly>
 
-缩放后点击「重新载入内容」可以验证保存到 HTML 的尺寸。取消「允许编辑图片」可切换到只读模式。
+缩放后点击「重新载入内容」可以验证保存到 HTML 的尺寸。取消「允许编辑图片」可切换到只读模式：工具栏与图片控制点一起收起，双击图片也不再弹尺寸弹窗。
 
 ## Props
 
-| 名称            | 类型             | 默认值                     | 说明                                               |
-| --------------- | ---------------- | -------------------------- | -------------------------------------------------- |
-| `modelValue`    | `string`         | `''`                       | HTML 内容                                          |
-| `editable`      | `boolean`        | `true`                     | 是否可编辑                                         |
-| `placeholder`   | `string`         | `''`（为空时使用内置文案） | 占位文案                                           |
-| `maxHeight`     | `string`         | `'400px'`                  | 编辑区最大高度                                     |
-| `richTextTools` | `RichTextTool[]` | `[]`                       | 追加到内置工具栏末尾的自定义工具                   |
-| `toolContext`   | `object`         | `{}`                       | 为工具补充业务上下文；通常由 `SchemaForm` 自动注入 |
+| 名称                     | 类型             | 默认值                     | 说明                                                     |
+| ------------------------ | ---------------- | -------------------------- | -------------------------------------------------------- |
+| `modelValue`             | `string`         | `''`                       | HTML 内容                                                |
+| `editable`               | `boolean`        | `true`                     | 是否可编辑；为 `false` 时工具栏整体收起，只呈现内容      |
+| `placeholder`            | `string`         | `''`（为空时使用内置文案） | 占位文案                                                 |
+| `maxHeight`              | `string`         | `'400px'`                  | 编辑区最大高度                                           |
+| `imageUploadConcurrency` | `number`         | `3`                        | 同时在途的图片上传数量，超出的排在队列里等待             |
+| `imageBaseFolder`        | `string`         | `'rich-text'`              | 图片上传的 OSS 目录，透传给注入的上传方法                |
+| `imageMaxSize`           | `number`         | `5`                        | 单张图片体积上限，单位 MB；粘贴的 base64 图同样受限      |
+| `imageMaxCount`          | `number`         | `10`                       | 一次最多插入的图片数量，`0` 表示不限制                   |
+| `imageAlt`               | `string`         | —                          | 插入图片的 `alt`；不传时回退文件名，传空串表示装饰性图片 |
+| `richTextTools`          | `RichTextTool[]` | `[]`                       | 追加到内置工具栏末尾的自定义工具                         |
+| `toolContext`            | `object`         | `{}`                       | 为工具补充业务上下文；通常由 `SchemaForm` 自动注入       |
 
 ## Events
 

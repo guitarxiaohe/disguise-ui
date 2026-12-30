@@ -53,7 +53,8 @@ const props = withDefaults(
     drawerFields?: UserAvatarDrawerField[];
     nickName?: string;
     deptName?: string;
-    sex?: string;
+    /** 后端性别编码，沿用 0=男、1=女；也接受 '男'/'女'/'M'/'F' 等写法 */
+    sex?: number | string;
   }>(),
   {
     nickName: '',
@@ -82,9 +83,16 @@ const props = withDefaults(
 const { ensureImageBaseUrl, resolveImageUrl } = useImageUrl();
 void ensureImageBaseUrl();
 
+/**
+ * 性别入参。数字按 GB/T 2261.1 解释（0=未知、1=男、2=女），
+ * 同时接受中英文写法；其余取值一律归一化为 unknown。
+ * 保留字面量联合以获得补全提示，(string & {}) 用于兼容接口返回的其它编码。
+ */
 export type UserAvatarGenderInput =
+  | 0
   | 1
   | 2
+  | number
   | ''
   | 'F'
   | 'f'
@@ -94,7 +102,32 @@ export type UserAvatarGenderInput =
   | 'male'
   | 'unknown'
   | '女'
-  | '男';
+  | '男'
+  | (string & {});
+
+type GenderSource = 'female' | 'male' | 'unknown';
+
+/** 把接口返回的性别编码归一化，避免大小写与数字编码导致徽标隐藏 */
+function normalizeGender(value: unknown): GenderSource {
+  const key = String(value ?? '')
+    .trim()
+    .toLowerCase();
+  if (key === '1' || key === 'm' || key === 'male' || key === '男') {
+    return 'male';
+  }
+  if (key === '2' || key === 'f' || key === 'female' || key === '女') {
+    return 'female';
+  }
+  return 'unknown';
+}
+
+/** sex 字段沿用 0=男、1=女 的后端编码，需先于通用规则处理 */
+function normalizeSexValue(value: unknown): GenderSource {
+  const key = String(value ?? '').trim();
+  if (key === '0') return 'male';
+  if (key === '1') return 'female';
+  return normalizeGender(value);
+}
 
 /**
  * 抽屉详情卡片字段配置（UserAvatarDrawerField）定义在 @/runtime/context，
@@ -137,18 +170,15 @@ const drawerUserId = computed(() => props.userId);
 const hasDrawerDefaultSlot = computed(() => !!slots.default);
 
 /** 判断性别来源 */
-const genderSource = computed<'female' | 'male' | 'unknown'>(() => {
+const genderSource = computed<GenderSource>(() => {
   if (
     props.gender !== undefined &&
     props.gender !== null &&
     props.gender !== ''
   ) {
-    return props.gender as 'female' | 'male' | 'unknown';
+    return normalizeGender(props.gender);
   }
-  const sex = props.sex;
-  if (sex === '0') return 'male';
-  if (sex === '1') return 'female';
-  return 'unknown';
+  return normalizeSexValue(props.sex);
 });
 
 /** 抽屉性别与触发器一致（不再读远程数据） */

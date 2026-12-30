@@ -62,8 +62,12 @@ const stackItemStyle = (index: number) => {
 </script>
 
 <template>
-  <div class="inline-block">
-    <div v-if="images.length" class="relative" :style="stackContainerStyle">
+  <div class="images-view">
+    <div
+      v-if="images.length"
+      class="images-view__stack"
+      :style="stackContainerStyle"
+    >
       <!-- 叠放的多张图（从后往前渲染，保证第一张在最上层） -->
       <ElTooltip
         v-for="(img, index) in displayImages"
@@ -75,21 +79,15 @@ const stackItemStyle = (index: number) => {
         :z-index="9000"
       >
         <template #content>
-          <img
-            :src="img"
-            style="display: block; max-width: 300px; max-height: 300px"
-          />
+          <img :src="img" class="images-view__preview" />
         </template>
 
-        <div
-          class="group absolute overflow-hidden rounded-md border border-gray-200 bg-gray-50 cursor-pointer transition-all duration-200 hover:-translate-y-px hover:border-blue-500"
-          :style="stackItemStyle(index)"
-        >
+        <div class="images-view__item" :style="stackItemStyle(index)">
           <!-- 点击触发全屏预览，可左右切换 -->
           <ElImage
             :src="img"
             fit="cover"
-            class="block h-full w-full"
+            class="images-view__image"
             :preview-src-list="images"
             :initial-index="displayImages.length - 1 - index"
             :preview-teleported="true"
@@ -97,17 +95,13 @@ const stackItemStyle = (index: number) => {
             :z-index="3000"
           >
             <template #placeholder>
-              <div
-                class="flex h-full w-full items-center justify-center text-gray-400"
-              >
-                <ElIcon class="is-loading text-xl"><Loading /></ElIcon>
+              <div class="images-view__state">
+                <ElIcon class="is-loading"><Loading /></ElIcon>
               </div>
             </template>
             <template #error>
-              <div
-                class="flex h-full w-full items-center justify-center text-gray-400"
-              >
-                <ElIcon class="text-xl"><Picture /></ElIcon>
+              <div class="images-view__state">
+                <ElIcon><Picture /></ElIcon>
               </div>
             </template>
           </ElImage>
@@ -124,7 +118,7 @@ const stackItemStyle = (index: number) => {
               height: props.size < 25 ? `${props.size / 1.5}px` : '25px',
               fontSize: props.size / 4,
             }"
-            class="pointer-events-none absolute right-1 bottom-1 inline-flex items-center gap-0.5 rounded-full bg-black/60 px-1.5 py-px text-xs leading-tight text-white"
+            class="images-view__count"
           >
             <ElIcon :size="props.size / 4"><Picture /></ElIcon>
             {{ images.length }}
@@ -141,3 +135,68 @@ const stackItemStyle = (index: number) => {
     </slot>
   </div>
 </template>
+
+<style scoped lang="scss">
+.images-view {
+  display: inline-block;
+}
+
+.images-view__stack {
+  position: relative;
+}
+
+.images-view__item {
+  position: absolute;
+  overflow: hidden;
+  cursor: pointer;
+  background-color: var(--el-fill-color-lighter, #fafafa);
+  border: 1px solid var(--el-border-color-light, #e4e7ed);
+  border-radius: 6px;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease;
+
+  &:hover {
+    border-color: var(--el-color-primary, #409eff);
+    transform: translateY(-1px);
+  }
+}
+
+.images-view__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.images-view__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 20px;
+  color: var(--el-text-color-placeholder, #a8abb2);
+}
+
+.images-view__preview {
+  display: block;
+  max-width: 300px;
+  max-height: 300px;
+}
+
+.images-view__count {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: #fff;
+  pointer-events: none;
+  background-color: rgb(0 0 0 / 60%);
+  border-radius: 999px;
+}
+</style>

@@ -11,9 +11,6 @@ import {
   fetchScenarioSuppliers,
   scenarioSuppliers,
 } from '../../.vitepress/scenario/data';
-import { setupScenarioRuntime } from '../../.vitepress/scenario/runtime';
-
-setupScenarioRuntime();
 
 /** 选项里的 flag 会渲染成标签左侧的小图标，这里用内联 SVG 避免外部依赖。 */
 function flag(text: string, color: string) {

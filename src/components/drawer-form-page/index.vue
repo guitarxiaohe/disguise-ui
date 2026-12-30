@@ -6,7 +6,11 @@ import { computed, nextTick, ref, useSlots, watch } from 'vue';
 import { Close, FullScreen, ScaleToOriginal } from '@element-plus/icons-vue';
 import { ElButton, ElDrawer, ElTooltip } from 'element-plus';
 
+import { $t as t } from '@/runtime/i18n';
+
+import EllipsisText from '../schema-form/ellipsis-text.vue';
 import SchemaForm from '../schema-form/schema-form.vue';
+import { resolveDrawerSize } from './size.util';
 
 const props = withDefaults(defineProps<DrawerFormPageProps>(), {
   modelValue: false,
@@ -14,7 +18,8 @@ const props = withDefaults(defineProps<DrawerFormPageProps>(), {
   mode: 'create',
   schema: () => [],
   formValues: () => ({}),
-  size: '560px',
+  // 缺省宽度在 drawerSize 里按 schema 推导，这里不能写死，否则宿主传 undefined 也拿不到推导值
+  size: undefined,
   direction: 'rtl',
   fullscreenButton: true,
   fullscreen: false,
@@ -23,8 +28,6 @@ const props = withDefaults(defineProps<DrawerFormPageProps>(), {
   showFooter: true,
   showCancelButton: true,
   showSubmitButton: true,
-  cancelText: '取消',
-  submitText: '确定',
   loading: false,
   submitting: false,
   disabled: false,
@@ -57,13 +60,34 @@ const visible = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 });
 
+/**
+ * `drawerProps` 里只有显隐与关闭按钮归组件自己管：宿主透传的宽度、方向、遮罩
+ * 等要能盖过这里的默认值，否则透传等于没传。
+ */
+const drawerAttrs = computed(() => {
+  const {
+    modelValue: _modelValue,
+    showClose: _showClose,
+    ...rest
+  } = props.drawerProps ?? {};
+  return rest;
+});
+
 const formValues = computed({
   get: () => props.formValues ?? {},
   set: (value: DrawerFormValues) => emit('update:formValues', value),
 });
 
 const isFullscreen = computed(() => internalFullscreen.value);
-const drawerSize = computed(() => (isFullscreen.value ? '100%' : props.size));
+const isView = computed(() => props.mode === 'view');
+const drawerSize = computed(() =>
+  resolveDrawerSize({
+    fields: props.schema,
+    fullscreen: isFullscreen.value,
+    size: props.size,
+  }),
+);
+/* 查看态的密度由 schema-form 的容器断点决定，columns 只影响编辑态排布 */
 const formColumns = computed(() => {
   if (isFullscreen.value) {
     return (
@@ -71,17 +95,30 @@ const formColumns = computed(() => {
       Math.max(3, props.schemaFormProps?.columns ?? 1)
     );
   }
-  if (props.mode === 'view') return 2;
   return props.normalColumns ?? props.schemaFormProps?.columns ?? 1;
 });
 const shouldShowSubmit = computed(
-  () => props.showSubmitButton && props.mode !== 'view',
+  () => props.showSubmitButton && !isView.value,
 );
+const statusTexts = {
+  create: 'components.drawerFormPage.creating',
+  edit: 'components.drawerFormPage.editing',
+  view: 'components.drawerFormPage.viewing',
+} as const;
 const resolvedStatusText = computed(
-  () =>
-    props.statusText ??
-    { create: '新建中', edit: '编辑中', view: '查看中' }[props.mode] ??
-    '',
+  () => props.statusText ?? t(statusTexts[props.mode]),
+);
+/** 宿主显式传文案时仍以宿主为准，缺省时走当前语言 */
+const resolvedCancelText = computed(
+  () => props.cancelText ?? t('common.cancel'),
+);
+const resolvedSubmitText = computed(
+  () => props.submitText ?? t('common.confirm'),
+);
+const fullscreenToggleText = computed(() =>
+  isFullscreen.value
+    ? t('components.drawerFormPage.exitFullscreen')
+    : t('components.drawerFormPage.fullscreen'),
 );
 const fieldSlotNames = computed(() =>
   Object.keys(slots).filter(
@@ -145,6 +182,7 @@ function resetFields() {
 }
 
 function handleClosed() {
+  formRef.value?.clearValidate();
   emit('closed');
 }
 
@@ -182,7 +220,6 @@ defineExpose({
 <template>
   <ElDrawer
     v-model="visible"
-    v-bind="props.drawerProps"
     :size="drawerSize"
     :direction="props.direction"
     :show-close="false"
@@ -191,6 +228,7 @@ defineExpose({
     :close-on-press-escape="props.closeOnPressEscape"
     :append-to-body="props.appendToBody"
     :lock-scroll="props.lockScroll"
+    v-bind="drawerAttrs"
     class="drawer-form-page"
     :class="{ 'drawer-form-page--fullscreen': isFullscreen }"
     @open="handleOpen"
@@ -206,13 +244,15 @@ defineExpose({
         <div class="drawer-form-page__header">
           <div class="drawer-form-page__header-main">
             <div class="drawer-form-page__title-stack">
-              <!-- <span
+              <span
                 v-if="props.breadcrumb"
                 class="drawer-form-page__breadcrumb"
               >
-                {{ props.breadcrumb }}
-              </span> -->
-              <span class="drawer-form-page__title">{{ props.title }}</span>
+                <EllipsisText :text="props.breadcrumb" />
+              </span>
+              <span class="drawer-form-page__title">
+                <EllipsisText :text="props.title" />
+              </span>
             </div>
           </div>
           <div class="drawer-form-page__header-actions">
@@ -222,22 +262,22 @@ defineExpose({
             </span>
             <ElTooltip
               v-if="props.fullscreenButton"
-              :content="isFullscreen ? '退出全屏' : '全屏'"
+              :content="fullscreenToggleText"
               placement="bottom"
             >
               <ElButton
                 link
                 :icon="isFullscreen ? ScaleToOriginal : FullScreen"
-                :aria-label="isFullscreen ? '退出全屏' : '全屏'"
+                :aria-label="fullscreenToggleText"
                 @click="toggleFullscreen"
               />
             </ElTooltip>
-            <ElTooltip content="关闭" placement="bottom">
+            <ElTooltip :content="t('common.close')" placement="bottom">
               <ElButton
                 link
                 class="drawer-form-page__close"
                 :icon="Close"
-                aria-label="关闭"
+                :aria-label="t('common.close')"
                 @click="close"
               />
             </ElTooltip>
@@ -245,14 +285,15 @@ defineExpose({
           <nav
             v-if="anchorGroups.length"
             class="drawer-form-page__anchors"
-            aria-label="表单分区"
+            :aria-label="t('components.drawerFormPage.formSections')"
           >
             <button
               v-for="{ entry, index } in anchorGroups"
-              :key="index"
+              :key="`${entry.label}-${index}`"
               type="button"
               class="drawer-form-page__anchor"
               :class="{ 'is-active': groupModel === index }"
+              :aria-current="groupModel === index ? 'true' : undefined"
               @click="
                 groupModel = index;
                 scrollToAnchor(index);
@@ -268,6 +309,7 @@ defineExpose({
     <div
       ref="contentRef"
       class="drawer-form-page__content"
+      :class="{ 'drawer-form-page__content--detail': isView }"
       v-loading="props.loading"
       @scroll.passive="handleContentScroll"
     >
@@ -306,7 +348,7 @@ defineExpose({
             :disabled="props.submitting"
             @click="handleCancel"
           >
-            {{ props.cancelText }}
+            {{ resolvedCancelText }}
           </ElButton>
           <ElButton
             v-if="shouldShowSubmit"
@@ -315,7 +357,7 @@ defineExpose({
             :loading="props.submitting"
             @click="submit"
           >
-            {{ props.submitText }}
+            {{ resolvedSubmitText }}
           </ElButton>
         </div>
       </slot>
@@ -328,7 +370,7 @@ defineExpose({
   :deep(.el-drawer__header) {
     padding: 0;
     margin-bottom: 0;
-    background: var(--el-fill-color-lighter);
+    background: var(--el-bg-color);
     border-bottom: 1px solid var(--el-border-color-lighter);
   }
 
@@ -361,34 +403,32 @@ defineExpose({
 .drawer-form-page__header-main {
   display: flex;
   flex: 1;
+  gap: 10px;
   align-items: center;
   min-width: 0;
-  min-height: 36px;
+  min-height: 56px;
+  padding-left: 20px;
 }
 
 .drawer-form-page__title-stack {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
 }
 
 .drawer-form-page__breadcrumb {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
   font-size: 12px;
-  line-height: 14px;
-  color: var(--el-text-color-secondary);
-  white-space: nowrap;
+  line-height: 16px;
+  color: var(--el-text-color-placeholder);
 }
 
 .drawer-form-page__title {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-size: 18px;
   font-weight: 600;
-  line-height: 20px;
-  white-space: nowrap;
+  line-height: 24px;
 }
 
 .drawer-form-page__header-actions {
@@ -396,6 +436,7 @@ defineExpose({
   gap: 4px;
   align-items: center;
   margin-left: 16px;
+  padding-right: 20px;
 }
 
 .drawer-form-page__close {
@@ -434,13 +475,14 @@ defineExpose({
   box-shadow: 0 0 0 3px var(--el-color-success-light-9);
 }
 
+/* 不写 width：栅格项默认就是铺满，content-box 下再加 padding 会撑出抽屉 */
 .drawer-form-page__anchors {
   display: flex;
   grid-column: 1 / -1;
-  gap: 36px;
-  width: 100%;
-  height: 32px;
-  padding: 0 14px;
+  gap: 28px;
+  align-items: center;
+  height: 44px;
+  padding: 0 24px;
   overflow-x: auto;
   background: var(--el-bg-color);
   border-top: 1px solid var(--el-border-color-lighter);
@@ -451,8 +493,10 @@ defineExpose({
   display: flex;
   flex: 0 0 auto;
   align-items: center;
+  height: 100%;
   padding: 0 1px;
   font: inherit;
+  font-size: 13px;
   color: var(--el-text-color-regular);
   white-space: nowrap;
   cursor: pointer;
@@ -462,12 +506,14 @@ defineExpose({
 
 .drawer-form-page__anchor::after {
   position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
+  bottom: 0;
+  left: 50%;
+  width: 20px;
   height: 2px;
   content: '';
   background: transparent;
+  border-radius: 2px;
+  transform: translateX(-50%);
 }
 
 .drawer-form-page__anchor:hover,
@@ -476,7 +522,7 @@ defineExpose({
 }
 
 .drawer-form-page__anchor.is-active {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .drawer-form-page__anchor.is-active::after {
@@ -489,5 +535,11 @@ defineExpose({
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+/* 查看态把分区卡片摊在页面底色上，白底边框留给卡片自己 */
+.drawer-form-page__content--detail {
+  padding: 20px 24px 8px;
+  background: var(--drawer-form-page-detail-bg, var(--el-bg-color-page));
 }
 </style>

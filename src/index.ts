@@ -8,6 +8,8 @@ export type * from './components/crud-page/index.type.js';
 export { default as DialogList } from './components/dialog-list/index.vue';
 export type * from './components/dialog-list/index.type.js';
 export { default as DictTag } from './components/dict-tag/index.vue';
+export { default as EditableSubTable } from './components/editable-sub-table/index.vue';
+export type * from './components/editable-sub-table/index.type.js';
 export {
   DrawerFormPage,
   useDrawerFormPage,
@@ -41,12 +43,28 @@ export type * from './components/table-entity/index.type.js';
 export { default as TableEntity } from './components/table-entity/index.vue';
 export { default as UserAvatarInfo } from './components/user-avatar-info/index.vue';
 export type { UserAvatarGenderInput } from './components/user-avatar-info/index.vue';
-export { getEntity, paginateLocally, registerEntity } from './entities/index';
+export {
+  openGlobalLoading,
+  withGlobalLoading,
+} from './composables/use-global-loading';
+export {
+  clearEntities,
+  getEntity,
+  paginateLocally,
+  registerEntity,
+  unregisterEntity,
+} from './entities/index';
 export type {
   EntityDefinition,
   EntityFetchParams,
   EntityFetchResult,
 } from './entities/index';
+export { useAccess } from './runtime/access';
+export { DICT_DATA_ALL_QUERY_KEY } from './runtime/dict';
+export type { DictValueItem } from './runtime/dict';
+export { $t, t } from './runtime/i18n';
+export { uploadFileApi } from './runtime/upload';
+export { formatDateTime, formatDate } from './runtime/utils';
 export { setupDisguise } from './setup';
 export { USER_DATA_ALL_QUERY_KEY } from './runtime/user';
 export type { DisguiseUserData, UserLookupFields } from './runtime/user';

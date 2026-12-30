@@ -16,20 +16,6 @@ import zhValidation from '../locales/zh-CN/validation.json';
 
 type MessageTree = Record<string, unknown>;
 
-function componentMessages(raw: MessageTree) {
-  const messages = { ...raw };
-  const nested = raw.components;
-  if (
-    nested &&
-    typeof nested === 'object' &&
-    'userAvatarInfo' in nested &&
-    !messages.userAvatarInfo
-  ) {
-    messages.userAvatarInfo = nested.userAvatarInfo;
-  }
-  return messages;
-}
-
 function createLocaleMessages(
   components: MessageTree,
   schemaForm: MessageTree,
@@ -38,7 +24,7 @@ function createLocaleMessages(
   translation: MessageTree,
 ) {
   return {
-    components: componentMessages(components),
+    components,
     schemaForm,
     validation,
     common,
@@ -81,8 +67,19 @@ function fillParams(template: string, params?: Recordable) {
   );
 }
 
+/** 宿主传 zh / en 这类短码时也要命中内置语言文件，否则整站静默回退中文。 */
+function normalizeLocale(value: string) {
+  const lower = String(value ?? '').toLowerCase();
+  if (lower.startsWith('zh')) return 'zh-CN';
+  if (lower.startsWith('en')) return 'en-US';
+  return value;
+}
+
 function lookup(key: string) {
-  const languages = [getLocale().value, 'zh-CN'];
+  const requested = getLocale().value;
+  const languages = [
+    ...new Set([requested, normalizeLocale(requested), 'zh-CN']),
+  ];
   for (const language of languages) {
     const extra = readPath(getExtraMessages().value[language], key);
     if (typeof extra === 'string') return extra;

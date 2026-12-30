@@ -2,7 +2,7 @@
 
 支持单文件、多文件、上传进度、预览、下载和删除。实际上传通过 `setupDisguise({ uploadFile })` 注入。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_9-上传家族-值形态、状态与失败重试)。多文件并发与拖动排序（顺序写回 `v-model`）、视频附件弹窗预览，以及 `accept` 的匹配规则：以 `.` 开头按后缀匹配，否则按 MIME 前缀匹配。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#upload-family)。多文件并发与拖动排序（顺序写回 `v-model`）、视频附件弹窗预览，以及 `accept` 与另外三个上传入口共用同一份归一化：裸后缀会自动补点，`.` 开头按文件名后缀匹配、含 `/` 按 MIME 匹配（`image/*` 归一为 `image/` 前缀），`*`、`*/*` 与空数组表示不限制，比较忽略大小写。识别不出 MIME 的本地文件只能靠后缀规则命中，推荐显式写成带点的 `.pdf` 或带斜杠的 `image/*`。
 
 <script setup>
 import Basic from './demos/file-upload-basic.vue'
@@ -36,22 +36,27 @@ import statesSource from './demos/file-upload-states.vue?raw'
 
 ## Props
 
-| 名称           | 类型                                           | 默认值                 | 说明                                                                                 |
-| -------------- | ---------------------------------------------- | ---------------------- | ------------------------------------------------------------------------------------ |
-| `modelValue`   | `string \| AttachmentData \| AttachmentData[]` | `''`                   | 文件值                                                                               |
-| `disabled`     | `boolean`                                      | `false`                | 是否禁用                                                                             |
-| `maxSize`      | `number`                                       | `2000`                 | 单文件大小上限，MB；超出时提示并拒绝上传                                             |
-| `accept`       | `string[]`                                     | `[]`                   | 允许的文件类型，`[]` 表示不限制；支持 MIME 通配（如 `image/*`）和扩展名（如 `.pdf`） |
-| `width`        | `number`                                       | `200`                  | 文件项宽度，px；预留属性，当前版本未参与样式计算                                     |
-| `height`       | `number`                                       | `40`                   | 文件项高度，px；预留属性，当前版本未参与样式计算                                     |
-| `showPreview`  | `boolean`                                      | `true`                 | 是否显示预览                                                                         |
-| `showDownload` | `boolean`                                      | `true`                 | 是否显示下载                                                                         |
-| `showRemove`   | `boolean`                                      | `true`                 | 是否显示删除                                                                         |
-| `fileName`     | `string`                                       | —                      | 自定义显示文件名                                                                     |
-| `placeholder`  | `string`                                       | 内置文案（`点击上传`） | 占位文案                                                                             |
-| `selected`     | `boolean`                                      | `false`                | 是否显示选中状态                                                                     |
-| `errorMessage` | `string`                                       | `''`                   | 错误状态文案                                                                         |
-| `maxCount`     | `number`                                       | `1`                    | 最大文件数；大于 1 时启用多文件模式                                                  |
+| 名称           | 类型                                           | 默认值                 | 说明                                                                                                                                                                          |
+| -------------- | ---------------------------------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `modelValue`   | `string \| AttachmentData \| AttachmentData[]` | `''`                   | 文件值                                                                                                                                                                        |
+| `disabled`     | `boolean`                                      | `false`                | 是否禁用                                                                                                                                                                      |
+| `maxSize`      | `number`                                       | `2000`                 | 单文件大小上限，MB；超出时提示并拒绝上传                                                                                                                                      |
+| `accept`       | `string[]`                                     | `[]`                   | 允许的文件类型；`[]` 不限制，裸后缀会自动补点，`.` 开头按文件名后缀匹配、含 `/` 按 MIME 匹配（`image/*` 归一为 `image/` 前缀），`*`、`*/*` 与空数组表示不限制，比较忽略大小写 |
+| `width`        | `number`                                       | `200`                  | 已废弃：当前实现未使用，仅为兼容既有调用保留，尺寸请用外层容器控制                                                                                                            |
+| `height`       | `number`                                       | `40`                   | 已废弃：当前实现未使用，仅为兼容既有调用保留，尺寸请用外层容器控制                                                                                                            |
+| `showPreview`  | `boolean`                                      | `true`                 | 是否显示预览                                                                                                                                                                  |
+| `showDownload` | `boolean`                                      | `true`                 | 是否显示下载                                                                                                                                                                  |
+| `showRemove`   | `boolean`                                      | `true`                 | 是否显示删除                                                                                                                                                                  |
+| `fileName`     | `string`                                       | —                      | 自定义显示文件名                                                                                                                                                              |
+| `placeholder`  | `string`                                       | 内置文案（`点击上传`） | 占位文案                                                                                                                                                                      |
+| `selected`     | `boolean`                                      | `false`                | 是否显示选中状态                                                                                                                                                              |
+| `errorMessage` | `string`                                       | `''`                   | 错误状态文案                                                                                                                                                                  |
+| `maxCount`     | `number`                                       | `1`                    | 最大文件数；大于 1 时启用多文件模式                                                                                                                                           |
+| `baseFolder`   | `string`                                       | —                      | OSS 保存目录，相对 `attachment/v3`                                                                                                                                            |
+| `addWatermark` | `boolean`                                      | —                      | 图片上传时叠加中心水印                                                                                                                                                        |
+| `silent`       | `boolean`                                      | `false`                | 静默模式，不弹内置的成功/失败提示，由宿主自行处理                                                                                                                             |
+
+`disabled` 只关掉上传与删除：已上传的文件仍保留在行里，预览和下载照点，收起来的只是「点击上传」入口和删除按钮。放进 `SchemaForm` 时不用它——`mode="view"` 会让字段换成表格用的 `FileCell` 文件列表，等价于给字段配 `readonly: true`。
 
 ## Events
 

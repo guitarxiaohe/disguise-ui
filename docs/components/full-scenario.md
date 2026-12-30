@@ -34,18 +34,24 @@ import importSource from './demos/scenario-import-dialog.vue?raw'
 import Misc from './demos/scenario-misc.vue'
 import miscSource from './demos/scenario-misc.vue?raw'
 
+import { setupScenarioRuntime } from '../.vitepress/scenario/runtime'
 import fieldsSource from './demos/scenario-fields.ts?raw'
 import widgetsSource from './demos/scenario-widgets.ts?raw'
+import accessSource from '../.vitepress/theme/access.ts?raw'
 import dataSource from '../.vitepress/scenario/data.ts?raw'
 import runtimeSource from '../.vitepress/scenario/runtime.ts?raw'
 
 const fieldsFile = { name: 'scenario-fields.ts', source: fieldsSource }
 const widgetsFile = { name: 'scenario-widgets.ts', source: widgetsSource }
+const accessFile = { name: 'theme/access.ts', source: accessSource }
 const dataFile = { name: 'scenario/data.ts', source: dataSource }
 const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
+
+// 页面加载时注入一次；示例组件各自调用会让首个示例在注入前挂载。
+setupScenarioRuntime()
 </script>
 
-## 场景设定
+## 场景设定 {#scenario-setup}
 
 商品实体 `goods` 有 30 多个字段，刻意包含真实项目里最容易踩坑的形态：
 
@@ -54,7 +60,7 @@ const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
 | 文本   | 单行、多行、只读纯文本、需要复制的编号、需要多语言（5 种语言）的名称与详情                                           |
 | 选项   | 字典驱动（品牌 / 品类 / 状态 / 单位 / 币种）、静态数组、随其它字段变化的动态选项、多选级联（区域）与末级级联（分类） |
 | 数值   | 价格（表格用划线价单元格）、库存区间校验、重量精度、以「分」存储但按「元」录入的自定义控件                           |
-| 关联   | 供应商（远程分页 + 弹窗选择 + 按表单值收窄候选）、审核人（字典 + 头像单元格）、创建人（用户字段映射）                |
+| 关联   | 供应商（远程分页 + 弹窗选择 + 按表单值收窄候选）、审核人（用户候选 + 头像单元格）、创建人（用户字段映射）            |
 | 附件   | 图集（多图 + 裁剪 + 拖拽排序）、主图（单图 + 水印）、规格附件（多类型）、说明书（`upload` 类型）                     |
 | 富文本 | 商品详情，工具栏追加自定义按钮与自定义组件，图片可拖拽缩放、上传失败可重试                                           |
 | 边界   | 空值、加载失败的图片、`null` 字典值、缺货行、待归类节点、只读查看态                                                  |
@@ -63,9 +69,9 @@ const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
 
 自定义控件（复选框协议、元↔分换算、富文本字数统计）在 `docs/components/demos/scenario-widgets.ts`。
 
-## 运行时注入
+## 运行时注入 {#runtime-injection}
 
-场景页面在模块加载时调用一次 `setupScenarioRuntime()`（`docs/.vitepress/scenario/runtime.ts`），它做的是宿主应用 `main.ts` 里该做的事：
+本页在 `<script setup>` 里调用一次 `setupScenarioRuntime()`（实现在 `docs/.vitepress/scenario/runtime.ts`），页面内所有示例共用同一份注入，示例组件不再各自调用。它做的是宿主应用 `main.ts` 里该做的事：
 
 | 注入项               | 场景里的作用                                                                            |
 | -------------------- | --------------------------------------------------------------------------------------- |
@@ -77,15 +83,15 @@ const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
 | `userOnline`         | 响应式在线 ID 集合，模拟宿主收到推送后的共享状态                                        |
 | `translateLanguages` | 5 种语言，其中 `ar` 用于验证多语言字段的 RTL 表现                                       |
 | `hasAccess`          | 默认全部放行；权限演示往 `scenarioRevokedCodes` 里写编码来实时增减按钮                  |
-| `registerEntity`     | 注册 `supplier`、`category` 两个实体，SchemaForm 的 `async-select` 只写 `entityKey`     |
+| `registerEntity`     | 注册 `supplier`、`category` 两个实体，取数走 `paginateLocally`，`params` 会逐键收窄     |
 
-## 1. CrudPage：一页搞定搜索、表格与抽屉
+## 1. CrudPage：一页搞定搜索、表格与抽屉 {#crud-page}
 
 <ClientOnly>
   <DemoBlock :source="productPageSource" source-name="scenario-product-page.vue" :files="[fieldsFile, widgetsFile, dataFile, runtimeFile]">
     <ProductPage />
     <template #description>
-      点「新增」把控件全过一遍；点「查看」看只读态；勾选几行再点「批量删除」；拖动行手柄验证行排序；「导入」「导出」按钮分别接自定义流程与接口直传。工具栏的「归档已下架」读取当前勾选行，旁边的「自定义按钮」是 <code>pushToolbarActions</code> 的 component 形态。
+      点「新增」把控件全过一遍；点「查看」看详情态，字段都换成文本与图片附件单元格；勾选几行再点「批量删除」；拖动行手柄验证行排序；「导入」「导出」按钮分别接自定义流程与接口直传——导出带上当前搜索条件，勾选行时 CSV 只包含勾选行，过程中有全屏加载。工具栏的「归档已下架」读取当前勾选行，旁边的「自定义按钮」是 <code>pushToolbarActions</code> 的 component 形态。
     </template>
   </DemoBlock>
 </ClientOnly>
@@ -105,13 +111,13 @@ const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
 - **详情补拉**：`resolveFormValues(mode, row)` 让抽屉先展示行数据、详情接口返回后覆盖，编辑大表单时不必等接口。
 - **行级显隐**：`pushActions` 里的「一键下架」只在 `row.status === 'on'` 时出现。
 - **权限**：`permission-code="goods"` 使操作码拼成 `goods:edit`、`goods:remove`（见第 4 节）。
-- **导出范围**：`exportConfig.onExport({ rows, queryParmas })` 返回的对象即请求体，勾选了行就按选中导出。
+- **导出范围**：`exportConfig.onExport({ rows, queryParams })` 返回的对象即请求体；勾选行的主键要配 `includeSelectedIds: true` 才会写进 `payload.ids`，不勾选就按当前搜索条件导出全部，导出期间显示全屏加载。
 - **插槽**：搜索区的 `#createTime` 与表单里的 `#rating` 是字段插槽（名等于 `prop`），`#statusCol` 是列插槽（名等于 `dataKey` + `Col`），会接管该列渲染。
 - **事件**：`@action` 收自定义操作、`@row-sort` 收行拖拽、`@toolbar-action` 收工具栏按钮 `name`。
 
 `onCreate` / `onUpdate` / `onDelete` / `onBatchDelete` 返回 Promise 时表格会自动等待并刷新。
 
-## 2. TableEntity：选择、持久化与单元格
+## 2. TableEntity：选择、持久化与单元格 {#table-entity}
 
 <ClientOnly>
   <DemoBlock :source="tableStatesSource" source-name="scenario-table-states.vue" :files="[dataFile]">
@@ -133,7 +139,7 @@ const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
 
 `listExpand` 单元格接收对象数组（按 `labelKey` 取文案）或多行字符串（按换行拆分），超出 `max` 折叠，`unit` 是角标文案。
 
-## 3. TableEntity：树形分类
+## 3. TableEntity：树形分类 {#tree-category}
 
 <ClientOnly>
   <DemoBlock :source="treeCategorySource" source-name="scenario-tree-category.vue" :files="[dataFile]">
@@ -148,10 +154,10 @@ const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
 - `@row-expand` 回传 `{ rowData, expanded }`，`@row-sort` 回传 `{ rows, oldIndex, newIndex, parentRowKey }`，根层的 `parentRowKey` 为 `null`。
 - 树数据要放进 `ref`：排序回写后组件才会重渲染。`tree-children-key` 只做渲染换算，不改写行数据本身。
 
-## 4. 权限码与在线状态
+## 4. 权限码与在线状态 {#permission-online}
 
 <ClientOnly>
-  <DemoBlock :source="permissionOnlineSource" source-name="scenario-permission-online.vue" :files="[runtimeFile, dataFile]">
+  <DemoBlock :source="permissionOnlineSource" source-name="scenario-permission-online.vue" :files="[runtimeFile, dataFile, accessFile]">
     <PermissionOnline />
     <template #description>
       下面的按钮往 <code>hasAccess</code> 的判定结果里注入「已收回」的编码，表格操作列会实时增减——注意查看固定映射成 <code>goods:query</code>、删除映射成 <code>goods:remove</code>。在线状态改的是共享的 ID 集合，表格单元格与独立组件同时刷新。
@@ -164,9 +170,9 @@ const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
 | TableEntity    | `permission-code`（拼成 `{code}:{action}`）、`actions`、`pushActions[].name`、`showColumnSettings`；无权限的按钮直接不渲染                                                          |
 | UserAvatarInfo | `enable-drawer`、`v-model:drawer-visible`、`openDrawer()`、`drawer-fields`（局部优先于全局 `userAvatarDrawerFields`）、`drawer-props`、`#drawer-avatar` / `#drawer-name` / 默认插槽 |
 
-库里没有 `v-access` 指令，权限过滤全部来自 `setupDisguise({ hasAccess })`，因此宿主只需要维护编码集合。
+库本身不导出指令，按钮权限也在库内判定：`CrudPage` 工具栏的增删导入导出与 `TableEntity` 的操作列都调用 `useAccess().hasAccessByCodes(['{code}:{action}'])`，判定结果来自 `setupDisguise({ hasAccess })`，不依赖宿主注册 `v-access` 指令。没有配 `permissionCode` 或未注入 `hasAccess` 时一律放行，只在开发环境提示一次；无权限的按钮不渲染而不是隐藏。宿主仍可以自己注册名为 `access` 的指令处理业务侧元素的显隐，文档站在 `docs/.vitepress/theme/index.ts` 的 `enhanceApp` 里注册了一份可用实现（`docs/.vitepress/theme/access.ts`，见上方源码），供示例里的宿主按钮使用：判定复用同一个编码集合，再用 `effectScope` + `watch` 跟踪变化，收回编码时把元素的 `display` 置为 `none`，恢复时还原。
 
-## 5. SearchForm：折叠、联动与外部驱动
+## 5. SearchForm：折叠、联动与外部驱动 {#search-form}
 
 <ClientOnly>
   <DemoBlock :source="searchSource" source-name="scenario-search-form.vue" :files="[runtimeFile]">
@@ -179,13 +185,13 @@ const runtimeFile = { name: 'scenario/runtime.ts', source: runtimeSource }
 
 SearchForm 是 SchemaForm 的搜索外壳：字段配置写法完全一致，额外负责列数、折叠、回车提交，以及**选择类控件改值即自动搜索**。日期区间没有内置控件，用 `type: 'slot'` 接自定义选择器。
 
-## 6. SchemaForm：全部字段类型与联动
+## 6. SchemaForm：全部字段类型与联动 {#schema-form}
 
 <ClientOnly>
   <DemoBlock :source="schemaPlaygroundSource" source-name="scenario-schema-playground.vue" :files="[widgetsFile, runtimeFile]">
     <SchemaPlayground />
     <template #description>
-      切换 <code>mode</code> 到 view 观察只读渲染（字典变 DictTag、图片变缩略图、附件变文件列表、文本变纯文本 + 复制按钮）。「加急」演示 <code>disabled</code> 函数只在新增时可改；「上架声明」演示 <code>required</code> 函数依赖状态；「品类 = 套装」时编码规则会跨字段报错。
+      切换 <code>mode</code> 到 view 观察详情态：每个字段都换成文本、字典标签、图片与附件单元格，多语言字段逐个语言给文本，不再摆禁用控件；只有配了 <code>readonly</code> 的文本字段才带复制按钮。「加急」演示 <code>disabled</code> 函数只在新增时可改；「上架声明」演示 <code>required</code> 函数依赖状态；「品类 = 套装」时编码规则会跨字段报错。
     </template>
   </DemoBlock>
 </ClientOnly>
@@ -206,7 +212,7 @@ SearchForm 是 SchemaForm 的搜索外壳：字段配置写法完全一致，额
 
 暴露方法：`validate()`、`clearValidate()`、`resetFields()`、`getValues()`；事件 `@field-change(field, value)`。
 
-## 7. DrawerFormPage：受控组件与命令式两种写法
+## 7. DrawerFormPage：受控组件与命令式两种写法 {#drawer-form-page}
 
 <ClientOnly>
   <DemoBlock :source="drawerFormSource" source-name="scenario-drawer-form.vue" :files="[runtimeFile]">
@@ -227,7 +233,7 @@ SearchForm 是 SchemaForm 的搜索外壳：字段配置写法完全一致，额
 
 `close-on-click-modal` 关掉后只能靠按钮关闭；`submitting` 期间取消按钮无效，避免提交中关窗。
 
-## 8. AsyncSelect 与 DialogList：远程选人选供应商
+## 8. AsyncSelect 与 DialogList：远程选人选供应商 {#async-select-dialog-list}
 
 <ClientOnly>
   <DemoBlock :source="userPickerSource" source-name="scenario-user-picker.vue" :files="[dataFile, runtimeFile]">
@@ -247,7 +253,7 @@ SearchForm 是 SchemaForm 的搜索外壳：字段配置写法完全一致，额
 
 DialogList 独立使用时，列上的 `search` 元数据生成弹窗内搜索表单，`filter-params` 与搜索值合并后作为 `params` 交给 `fetcher`（同名时搜索值覆盖）。点击确定时 `update:modelValue` 回传 key（`multiple: false` 时是单个 key 或 `null`），`@confirm` 回传选中的行对象；实例上只暴露内部表格引用 `tableRef`，分页选择交给它。AsyncSelect 的实例另有 `reload()` 与 `allItems`。
 
-## 9. 上传家族：值形态、状态与失败重试
+## 9. 上传家族：值形态、状态与失败重试 {#upload-family}
 
 <ClientOnly>
   <DemoBlock :source="uploadLifecycleSource" source-name="scenario-upload-lifecycle.vue" :files="[dataFile, runtimeFile]">
@@ -264,9 +270,9 @@ DialogList 独立使用时，列上的 `search` 元数据生成弹窗内搜索�
 | FileUpload    | `AttachmentData` / `AttachmentData[]`                   | `maxSize`、视频弹窗预览、多文件并发与拖动排序                                                                                                         |
 | ImageUpload   | 只有 `string`                                           | 头像尺寸场景，无多图、无裁剪、无进度百分比                                                                                                            |
 
-`accept` 的匹配规则要特别注意：**以 `.` 开头按文件后缀匹配，否则按 MIME 前缀匹配**。写成 `['pdf']` 会把所有文件判为类型不符。
+`accept` 在四个入口共用同一份归一化（`src/components/file-upload/composables/accept.ts`），归一化结果同时写进 `input[accept]` 和上传前校验，不会出现「选择器能选中、校验却拒绝」：**裸后缀自动补点**，`.` 开头按文件名后缀匹配、含 `/` 按 MIME 匹配且 `image/*` 归一为 `image/` 前缀，`*`、`*/*` 与空数组表示不限制，比较忽略大小写。识别不出 `file.type` 的本地文件只有后缀规则能命中，所以推荐显式写成带点的 `.pdf` 或带斜杠的 `image/*`。
 
-## 10. RichTextEditor：详情编辑与图片操作
+## 10. RichTextEditor：详情编辑与图片操作 {#rich-text-editor}
 
 <ClientOnly>
   <DemoBlock :source="richTextSource" source-name="scenario-rich-text.vue" :files="[widgetsFile, runtimeFile]">
@@ -281,7 +287,7 @@ DialogList 独立使用时，列上的 `search` 元数据生成弹窗内搜索�
 
 事件 `update:modelValue(html)`；插槽 `toolbar-append`；暴露 `editor` 与 `clearFormat()`。
 
-## 11. ImportDialog：自定义流程与接口直传
+## 11. ImportDialog：自定义流程与接口直传 {#import-dialog}
 
 <ClientOnly>
   <DemoBlock :source="importSource" source-name="scenario-import-dialog.vue" :files="[dataFile, runtimeFile]">
@@ -299,7 +305,7 @@ DialogList 独立使用时，列上的 `search` 元数据生成弹窗内搜索�
 
 没配 `template-url` 时，模板下载按钮只发 `@download-template` 事件，需要自己处理；`template-show` 控制按钮显隐。事件：`@success`、`@error`、`@file-change`、`@download-template`、`@cancel`；`reset-on-close` 让每次打开都是干净状态。
 
-## 12. DictTag / ImagesView / BaseCard / DisguiseIcon
+## 12. DictTag / ImagesView / BaseCard / DisguiseIcon {#misc-widgets}
 
 <ClientOnly>
   <DemoBlock :source="miscSource" source-name="scenario-misc.vue" :files="[dataFile, runtimeFile]">
@@ -315,7 +321,7 @@ DialogList 独立使用时，列上的 `search` 元数据生成弹窗内搜索�
 - **BaseCard**：只负责按全局配置套 `shadow` 并透传其余属性与插槽给 `ElCard`，调用方传的 `shadow` 会被覆盖。
 - **DisguiseIcon**：把 `icon` 拼成 `disguiseicon-{name}`（可用 `class-name` 替换前缀）后透传给 `ElIcon`，字体文件由宿主引入——文档站没加载字体，所以这里只有尺寸占位。
 
-## 组件职责速查
+## 组件职责速查 {#responsibility-map}
 
 | 组件                                           | 在这个场景里负责                                                      | 上文位置 |
 | ---------------------------------------------- | --------------------------------------------------------------------- | -------- |
@@ -324,7 +330,7 @@ DialogList 独立使用时，列上的 `search` 元数据生成弹窗内搜索�
 | [SearchForm](/components/search-form)          | 搜索区折叠、联动隐藏、回车提交、外部驱动                              | §5       |
 | [SchemaForm](/components/schema-form)          | 控件渲染、校验、联动、只读态、多语言、自定义组件接入                  | §6       |
 | [DrawerFormPage](/components/drawer-form-page) | 录入抽屉的外壳：头部 / 主体 / 底部 / 状态，两种写法                   | §7       |
-| [AsyncSelect](/components/async-select)        | 供应商与审核人的远程下拉（分页、搜索、回显、弹窗选择）                | §8       |
+| [AsyncSelect](/components/async-select)        | 供应商与选人示例的远程下拉（分页、搜索、回显、弹窗选择）              | §8       |
 | [DialogList](/components/dialog-list)          | 弹窗内多/单选供应商，也可被 AsyncSelect 复用                          | §8       |
 | [PictureUpload](/components/picture-upload)    | 主图与图集：裁剪、尺寸限制、多图排序、失败重试                        | §9       |
 | [FileUpload](/components/file-upload)          | 规格附件与说明书：多文件、类型与大小限制、视频预览                    | §9       |
@@ -337,12 +343,12 @@ DialogList 独立使用时，列上的 `search` 元数据生成弹窗内搜索�
 | [BaseCard](/components/base-card)              | 统一阴影的卡片外壳                                                    | §12      |
 | [DisguiseIcon](/components/disguise-icon)      | iconfont 类名图标封装                                                 | §12      |
 
-## 落地时的注意事项
+## 落地时的注意事项 {#gotchas}
 
 - **`fields` 的三侧覆盖**：`table: false` / `form: false` / 不写 `search` 决定字段出现在哪一侧；分组（`type: 'group'`）只参与表单与搜索，不生成表格列，且不支持再嵌套分组。
 - **`CrudPage` 的表格列来自顶层字段**，`prop` → `dataIndex` / `key`，`label` → `title`。
 - **导入后需要自己刷新**：`CrudPage` 不会在 `importSuccess` 之后自动重载列表，在 `tableProps.importDialog` 里配 `@success` 或调用实例的 `reload()`。
 - **`TableEntity` 的 `importDialog` 只转发部分属性**，需要完整能力时直接在外层放独立 `ImportDialog` 并用 `openImport()` 打开。
-- **只读态不是 `disabled`**：`mode: 'view'` 下 SchemaForm 换成纯文本 / DictTag / 图片文件单元格渲染，`copyable` 才会补复制按钮；`upload` 类型在只读态仍保留上传器。
-- **`DialogList` 的弹窗宽度**用 Tailwind 动态类拼装，宿主没有生成对应样式时不会生效，需要宽度时优先用 `table-height` 和列宽控制观感。
+- **查看态就是整表 `readonly`**：`mode: 'view'` 把每个字段换成文本 / DictTag / 图片附件单元格 / 只读明细表，不出现禁用控件。区别只在复制按钮——字段自己声明 `readonly: true` 才默认带 `copyable`，整表查看态默认不带。
+- **`DialogList` 的弹窗宽度**通过 `dialog-width` 交给弹窗容器的 `width`（数字按 px，空值回退 `960px`），不再拼 Tailwind 的 `w-[…]` 任意值类，宿主没有对应工具类也能生效。
 - **场景数据是内存态**：刷新页面即恢复初始 26 条商品，方便反复演示新增、删除与排序，不要把它当持久化后端。

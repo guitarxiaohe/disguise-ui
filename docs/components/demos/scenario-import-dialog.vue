@@ -15,15 +15,14 @@ import {
   scenarioTemplateCsv,
   submitScenarioImport,
 } from '../../.vitepress/scenario/data';
-import { setupScenarioRuntime } from '../../.vitepress/scenario/runtime';
-
-setupScenarioRuntime();
 
 type LogKind = 'cancel' | 'error' | 'file' | 'success' | 'template';
-const logs = ref<Array<{ kind: LogKind; text: string }>>([]);
+const logs = ref<Array<{ id: number; kind: LogKind; text: string }>>([]);
+let logId = 0;
 
 function pushLog(kind: LogKind, text: string) {
-  logs.value.unshift({ kind, text });
+  logId += 1;
+  logs.value.unshift({ id: logId, kind, text });
   logs.value.splice(6, logs.value.length);
 }
 
@@ -167,11 +166,7 @@ function downloadTemplateManually() {
     </ImportDialog>
 
     <div v-if="logs.length" class="scenario-import__logs">
-      <div
-        v-for="(log, index) in logs"
-        :key="index"
-        class="scenario-import__log"
-      >
+      <div v-for="log in logs" :key="log.id" class="scenario-import__log">
         <ElTag size="small" :type="log.kind === 'error' ? 'danger' : 'info'">
           {{ log.kind }}
         </ElTag>

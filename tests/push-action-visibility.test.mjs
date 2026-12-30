@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { createServer } from 'vite';
+import { createTestServer } from './helpers/vite-server.mjs';
 
-const server = await createServer({
-  server: { middlewareMode: true, hmr: false },
-});
+const server = await createTestServer('push-action-visibility');
 after(() => server.close());
 const { filterPushActions } = await server.ssrLoadModule(
   '/src/components/table-entity/utils/push-actions.ts',

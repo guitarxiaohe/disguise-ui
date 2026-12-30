@@ -2,7 +2,7 @@
 
 对 Element Plus `ElCard` 的薄封装，统一内边距和阴影。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_12-dicttag-imagesview-basecard-disguiseicon)。两张卡片对照 `#header` / 默认 / `#footer` 插槽，并演示调用方传的 `shadow` 会被全局 `cardShadow` 覆盖。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#misc-widgets)。两张卡片对照 `#header` / 默认 / `#footer` 插槽，并演示调用方传的 `shadow` 会被全局 `cardShadow` 覆盖。
 
 <script setup>
 import Basic from './demos/base-card-basic.vue'

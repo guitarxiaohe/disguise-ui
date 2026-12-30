@@ -8,14 +8,21 @@ const restricted = ref<any>('');
 const hidden = ref<any[]>([]);
 const errored = ref('');
 const showErrorMessage = ref(true);
-const logs = ref<string[]>([]);
+interface LogItem {
+  id: number;
+  text: string;
+}
+
+let logId = 0;
+const logs = ref<LogItem[]>([]);
 
 function log(event: string, file?: any) {
   const name = file?.name ?? file?.url ?? '';
-  logs.value = [`${event}${name ? ` · ${name}` : ''}`, ...logs.value].slice(
-    0,
-    6,
-  );
+  logId += 1;
+  logs.value = [
+    { id: logId, text: `${event}${name ? ` · ${name}` : ''}` },
+    ...logs.value,
+  ].slice(0, 6);
 }
 </script>
 
@@ -105,8 +112,8 @@ function log(event: string, file?: any) {
       选一个非 PDF / 非图片文件，或超过 2MB 的文件，可以看到 accept 与 maxSize
       的拦截提示。
     </p>
-    <p v-for="(line, index) in logs" :key="index" style="margin: 0">
-      {{ line }}
+    <p v-for="line in logs" :key="line.id" style="margin: 0">
+      {{ line.text }}
     </p>
   </div>
 </template>

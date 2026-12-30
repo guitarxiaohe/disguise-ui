@@ -1,10 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { createServer } from 'vite';
+import { createTestServer } from './helpers/vite-server.mjs';
 
-const server = await createServer({
-  server: { middlewareMode: true, hmr: false },
-});
+const server = await createTestServer('schema-form-local-options');
 after(() => server.close());
 const { queryLocalOptions } = await server.ssrLoadModule(
   '/src/components/schema-form/schema-form.util.ts',

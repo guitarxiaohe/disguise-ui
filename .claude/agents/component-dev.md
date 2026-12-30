@@ -34,14 +34,14 @@ description: disguise-ui 组件开发与维护。开发/修改组件、补充或
 - 涉及全局行为（安装配置、实体中心、全局 API）时，同步检查 `docs/components/overview.md`、`docs/components/api-reference.md` 是否需要更新。
 - 发现文档描述与代码实际行为不一致时，以代码为准，并顺手修正文档。
 
-## 3. 样式（尽量用 Tailwind）
+## 3. 样式（手写 CSS，禁用 Tailwind 工具类）
 
-样式实现**尽量使用 Tailwind CSS（twcss）工具类**，少写手写 CSS。
+组件库的样式由 `index.scss` / `<style scoped lang="scss">` 编译进 `dist/style.css` 随包发布，**构建时不跑 Tailwind**，所以 `src` 里写工具类（`flex`、`w-[720px]`、`text-red-500` 等）在产物中根本没有对应规则，只会得到「本地文档看着对、接入方样式全丢」的结果。
 
-- 优先用工具类组合（`flex`、`items-center`、`gap-2`、`px-3`、`text-sm` 等）完成布局与视觉，参考 `src/components/table-entity/`、`src/components/images-view/` 等现有组件的写法。
-- 仅在工具类无法表达时（复杂伪类、动画、深度选择器等）才用 `<style scoped>`，并保持块小而集中。
-- docs 的 demo 组件（`docs/components/demos/*.vue`）同样遵循此约定。
-- 不要引入新的 CSS 方案（UnoCSS、CSS Modules 等），也不要为用 Tailwind 重构既有样式，仅约束新增/改动的代码。
+- 布局与视觉一律写成带组件前缀的 BEM 类（`.table-entity__pagination` 这种），类名跟着结构走，不写无语义的工具类串。
+- 颜色、圆角、边框等取 Element Plus 变量（`var(--el-color-primary)`、`--el-border-color-light`），保证宿主换主题时组件跟着变；确实需要固定值才写字面量。
+- 只有 docs 站点（`docs/**`）可以用 Tailwind，因为那里挂了 `@tailwindcss/vite`；`docs/components/demos/*.vue` 里若依赖工具类，同样要在文档站扫描范围内，否则示例会掉样式。
+- 不要引入新的 CSS 方案（UnoCSS、CSS Modules 等）。发现 `src` 里残留工具类，顺手换成真实 CSS 规则。
 
 ## 4. Git 提交规范
 
@@ -69,7 +69,7 @@ feat(): 完善商品分类与系统实体交互
 
 - [ ] 新增/修改的文案在 `zh-CN` 和 `en-US` 中成对存在
 - [ ] 组件源码无硬编码用户可见文案
-- [ ] 新增样式尽量用 Tailwind 工具类，无必要的手写 CSS
+- [ ] 新增样式为带前缀的手写 CSS（`src` 内无 Tailwind 工具类）
 - [ ] `docs/components/<组件>.md` 的 Props/Events/Slots/方法表格与代码一致
 - [ ] 新功能有对应 demo 且可运行
 - [ ] `npm run build` 通过（改动涉及文档时再跑 `npm run docs:build` 确认）

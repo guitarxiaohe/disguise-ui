@@ -2,7 +2,7 @@
 
 按字典编码把原始值渲染成彩色标签。字典数据来自 `setupDisguise({ fetchAllDictData })`。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_12-dicttag-imagesview-basecard-disguiseicon)。一组对照：语义色与字典项 `cssClass` 自定义色、`dict-type` 别名写法、数字型 `value`、匹配不到字典回退原始值、空值显示 `--`，以及 `label` / `color` 覆盖。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#misc-widgets)。一组对照：语义色与字典项 `cssClass` 自定义色、`dict-type` 别名写法、数字型 `value`、匹配不到字典回退原始值、空值显示 `--`，以及 `label` / `color` 覆盖。
 
 <script setup>
 import Basic from './demos/dict-tag-basic.vue'

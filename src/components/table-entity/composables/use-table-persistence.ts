@@ -199,7 +199,7 @@ export function useTablePersistence(options: PersistenceOptions) {
       restoreColumns();
     }
   });
-  // Batch a drag's updates and wait for column watchers to reconcile new keys first.
+  // 拖动列宽会连续触发，deep 遍历 + post 合并同一轮里的多次变更。
   watch(snapshot, () => save(), { deep: true, flush: 'post', immediate: true });
   onScopeDispose(() => save());
 

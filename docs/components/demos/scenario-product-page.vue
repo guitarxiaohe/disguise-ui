@@ -91,9 +91,13 @@ async function resolveFormValues(mode: string, row?: CrudPageRecord) {
 
 function handleAction(payload: { action: string; row: CrudPageRecord }) {
   if (payload.action !== 'offline') return;
-  payload.row.status = payload.row.status === 'on' ? 'off' : 'on';
+  const index = findIndex(payload.row);
+  if (index < 0) return;
+  // 行对象是数据源的引用，直接改它会绕过宿主的更新流程，这里整项替换
+  const status = payload.row.status === 'on' ? 'off' : 'on';
+  scenarioProducts[index] = { ...scenarioProducts[index], status };
   ElMessage.success(
-    `${payload.row.name} 已切换为${payload.row.status === 'on' ? '上架' : '下架'}`,
+    `${payload.row.name} 已切换为${status === 'on' ? '上架' : '下架'}`,
   );
 }
 
@@ -156,10 +160,10 @@ function handleToolbarAction(name: string) {
     :export-config="{
       url: '/goods/export',
       name: '商品列表.csv',
-      onExport: ({ rows, queryParmas }) => ({
+      includeSelectedIds: true,
+      onExport: ({ rows, queryParams }) => ({
         scope: rows.length ? 'selected' : 'all',
-        ids: rows.map((row) => row.id),
-        ...queryParmas,
+        ...queryParams,
       }),
     }"
     :push-toolbar-actions="pushToolbarActions"

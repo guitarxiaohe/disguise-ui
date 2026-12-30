@@ -11,10 +11,6 @@ import {
   SCENARIO_PHOTO_A,
   SCENARIO_PHOTO_B,
 } from '../../.vitepress/scenario/data';
-import { setupScenarioRuntime } from '../../.vitepress/scenario/runtime';
-
-// 上传进度分档与 `fail*` 必失败的规则都在场景 mock 里，需要显式注入。
-setupScenarioRuntime();
 
 const PHOTO_A = SCENARIO_PHOTO_A;
 const PHOTO_B = SCENARIO_PHOTO_B;
@@ -24,7 +20,7 @@ const BROKEN = SCENARIO_BROKEN_IMAGE;
 const stringList = ref<string[]>([PHOTO_A, PHOTO_B]);
 // 值形态：AttachmentData 对象数组（后端常见结构）
 const objectList = ref<AttachmentData[]>([
-  { fileUrl: PHOTO_A, fileOriginName: 'overview.webp', fileSuffix: 'webp' },
+  { fileUrl: PHOTO_A, fileOriginName: 'overview.svg', fileSuffix: 'svg' },
 ]);
 // 单图 + 远程地址加载失败 → 组件内部占位
 const brokenSingle = ref(BROKEN);
@@ -151,8 +147,10 @@ function onUploadError(error: Error) {
         <p class="scenario-upload__desc">
           FileUpload 支持多文件并发与拖动排序，视频附件走弹窗预览。注意
           <code>accept</code> 的匹配规则：以
-          <code>.</code> 开头按文件后缀匹配，否则按 MIME 前缀匹配——写成
-          <code>['pdf']</code> 会全部判为类型不符。
+          <code>.</code> 开头按文件后缀匹配，含 <code>/</code> 按 MIME
+          前缀匹配（<code>image/*</code> 有效）；FileUpload
+          会给裸后缀补点，PictureUpload / ImageUpload / ImportDialog
+          不会，推荐始终写成 <code>.pdf</code> 或 <code>image/*</code>。
         </p>
         <FileUpload
           v-model="multiFiles"

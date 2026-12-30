@@ -20,12 +20,12 @@ function svgPhoto(label: string, from: string, to: string) {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
-/** 真实产品图，与 rich-text-editor 示例同源。 */
-const CDN = 'https://cdn.elecbee.com/attachment/v3/products_create';
-export const SCENARIO_PHOTO_A = `${CDN}/01-sp17-series-overview.webp`;
-export const SCENARIO_PHOTO_B = `${CDN}/02-sp17-threaded-coupling.webp`;
-export const SCENARIO_PHOTO_C = `${CDN}/04-sp17-connector-formats.webp`;
-export const SCENARIO_PHOTO_D = `${CDN}/12-sp17-selection-checklist.webp`;
+/** 站内产品示意图（docs/public/scenario），不依赖外部 CDN，离线也能渲染。 */
+const ASSET = '/scenario';
+export const SCENARIO_PHOTO_A = `${ASSET}/01-overview.svg`;
+export const SCENARIO_PHOTO_B = `${ASSET}/02-coupling.svg`;
+export const SCENARIO_PHOTO_C = `${ASSET}/04-formats.svg`;
+export const SCENARIO_PHOTO_D = `${ASSET}/12-checklist.svg`;
 const [PHOTO_A, PHOTO_B, PHOTO_C, PHOTO_D] = [
   SCENARIO_PHOTO_A,
   SCENARIO_PHOTO_B,
@@ -34,7 +34,7 @@ const [PHOTO_A, PHOTO_B, PHOTO_C, PHOTO_D] = [
 ];
 
 /** 必然 404 的地址，用于演示图片加载失败占位。 */
-export const SCENARIO_BROKEN_IMAGE = `${CDN}/__disguise_ui_missing__.webp`;
+export const SCENARIO_BROKEN_IMAGE = `${ASSET}/__disguise_ui_missing__.svg`;
 
 /** 附件用文档；docs/public/test.pdf 是站内真实文件。 */
 const PDF_URL = '/test.pdf';
@@ -390,8 +390,8 @@ function productPictures(index: number) {
   if (index % 7 === 4) return `${PHOTO_B},${PHOTO_C},${PHOTO_D}`;
   if (index % 7 === 3) {
     return [
-      { fileUrl: PHOTO_A, name: 'overview.webp' },
-      { fileUrl: PHOTO_B, name: 'coupling.webp' },
+      { fileUrl: PHOTO_A, name: 'overview.svg' },
+      { fileUrl: PHOTO_B, name: 'coupling.svg' },
     ];
   }
   return index % 2 ? [PHOTO_A, PHOTO_B, PHOTO_C] : PHOTO_A;
@@ -431,7 +431,8 @@ export const scenarioProducts: Record<string, any>[] = NAMES.map(
     price: 12.5 + index * 3.75,
     oldPrice: index % 3 === 0 ? 20.5 + index * 3.75 : '',
     stock: (index * 37) % 900,
-    moq: [1, 10, 25, 50, 100][index % 5],
+    // 起订量必须落在 scenario-fields 里该单位可选的档位上，否则详情会显示「未知选项」
+    moq: index % 3 === 2 ? [1, 5][index % 2] : [1, 10, 50][index % 3],
     currency: ['USD', 'EUR', 'CNY'][index % 3],
     weight: { value: Number((0.05 + index * 0.03).toFixed(2)), unit: 'kg' },
     attrs: productAttrs(index),
@@ -454,7 +455,10 @@ export const scenarioProducts: Record<string, any>[] = NAMES.map(
     updateTime: `2026-1${index % 3}-0${(index % 9) + 1} 14:3${index % 6}:00`,
     createBy: scenarioUsers[index % scenarioUsers.length].userName,
     updateBy: scenarioUsers[(index + 2) % scenarioUsers.length].userName,
-    auditor: index % 4 === 0 ? scenarioUsers[3].userName : '',
+    auditor:
+      index % 5 === 4
+        ? ''
+        : scenarioUsers[index % scenarioUsers.length].userName,
     remark: index % 6 === 0 ? '类目调整中，暂不建议批量改价。' : '',
     sort: index + 1,
   }),
@@ -503,11 +507,11 @@ export async function fetchScenarioProducts(params: {
       const target = String(path[path.length - 1]);
       if (!String(row.categoryName).includes(target)) return false;
     }
-    if (query.createTime?.length === 2) {
-      const [from, to] = query.createTime;
-      if (row.createTime < from || row.createTime > `${to} 23:59:59`)
-        return false;
-    }
+    // SearchForm 会把日期区间拆成 `${prop}Start` / `${prop}End`，旧的原地数组一并兼容
+    const from = query.createTimeStart ?? query.createTime?.[0];
+    const to = query.createTimeEnd ?? query.createTime?.[1];
+    if (from && row.createTime < String(from)) return false;
+    if (to && row.createTime > `${to} 23:59:59`) return false;
     return true;
   });
 
@@ -713,23 +717,6 @@ export async function submitScenarioImport(payload: {
   };
 }
 
-/** 浏览器端落盘，供模板下载与导出共用。 */
-export function downloadScenarioBlob(
-  fileName: string,
-  content: string,
-  mime = 'text/csv;charset=utf-8',
-) {
-  const blob = new Blob([`\ufeff${content}`], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function toCsv(rows: Record<string, any>[]) {
   const headers = [
     '商品编码',
@@ -769,13 +756,36 @@ export function scenarioTemplateCsv() {
  * ImportDialog 的 `api` / `templateUrl` 与 CrudPage 的 `exportConfig` 都走这里。
  */
 export const scenarioRequest = {
-  getBaseUrl: () => 'https://api.disguise.local',
-  async download<T>(url: string): Promise<T> {
-    await sleep(300);
+  // 占位前缀即可：下面的 download / upload 会拦截请求，真实宿主换成自己的网关。
+  getBaseUrl: () => '/api',
+  async download<T>(url: string, config?: Record<string, any>): Promise<T> {
+    await sleep(900);
     if (url.includes('/export')) {
-      const result = await fetchScenarioProducts({ pageNum: 1, pageSize: 200 });
-      downloadScenarioBlob('商品列表.csv', toCsv(result.rows));
-      return { data: new Blob([]), headers: {} } as T;
+      const filters = config?.data ?? {};
+      const result = await fetchScenarioProducts({
+        pageNum: 1,
+        pageSize: 200,
+        query: filters,
+      });
+      // 与真实后端一致：收到 ids 只导勾选行，没勾选就按查询条件导全量；
+      // 文件内容交给组件落盘，避免宿主与组件各下载一次
+      const ids = String(filters.ids ?? '')
+        .split(',')
+        .filter(Boolean);
+      const rows = ids.length
+        ? result.rows.filter((row) => ids.includes(String(row.id)))
+        : result.rows;
+      return {
+        data: new Blob([`\ufeff${toCsv(rows)}`], {
+          type: 'text/csv;charset=utf-8',
+        }),
+        headers: {
+          get: (name: string) =>
+            name.toLowerCase() === 'content-disposition'
+              ? 'attachment; filename="products.csv"'
+              : null,
+        },
+      } as unknown as T;
     }
     return {
       data: new Blob([`\ufeff${scenarioTemplateCsv()}`], {

@@ -57,27 +57,26 @@ export interface DisguiseOptions {
   messages?: Record<string, Record<string, unknown>>;
   /** 多语言表单的全局默认语言列表，字段 translateConfig.language 优先 */
   translateLanguages?: TranslateLanguage[];
-  /** 导入、导出使用的请求客户端 */
-  request?: DisguiseRequestClient;
-  /** 按字典编码返回字典项。不传时字典标签显示原始值 */
-  fetchAllDictData?: () => Promise<Record<string, DictValueItem[]>>;
+  /** 导入、导出使用的请求客户端。传 null 可清除已注入的客户端。 */
+  request?: DisguiseRequestClient | null;
+  /** 按字典编码返回字典项。不传时字典标签显示原始值；传 null 可清除。 */
+  fetchAllDictData?: (() => Promise<Record<string, DictValueItem[]>>) | null;
   /** 返回允许当前账号查看的用户展示数据；头像列需要时才调用。null 可关闭查询。 */
   fetchAllUserData?: (() => Promise<DisguiseUserData[]>) | null;
   /** 头像列字段与用户匹配字段的映射；未配置的列仍读取行内用户信息。 */
   userLookupFields?: UserLookupFields;
   /** 在线用户 ID 列表，支持 ref 或 getter，宿主通过 WebSocket 更新后所有头像同步展示。 */
   userOnline?: MaybeRefOrGetter<readonly (string | number)[]>;
-  /** 图片和附件上传 */
-  uploadFile?: (
-    file: File,
-    options?: UploadFileOptions,
-  ) => Promise<UploadFileResult>;
+  /** 图片和附件上传。传 null 可清除已注入的上传实现。 */
+  uploadFile?:
+    | ((file: File, options?: UploadFileOptions) => Promise<UploadFileResult>)
+    | null;
   /** 相对图片路径要拼接的域名 */
   imageBaseUrl?: string;
-  /** 返回 false 时隐藏对应权限按钮。不传时全部显示 */
-  hasAccess?: (codes: string[]) => boolean;
-  /** 导出请求附带的 token */
-  getAccessToken?: () => string;
+  /** 返回 false 时隐藏对应权限按钮。不传时全部显示；传 null 恢复为全部显示 */
+  hasAccess?: ((codes: string[]) => boolean) | null;
+  /** 导出请求附带的 token。传 null 恢复为无 token */
+  getAccessToken?: (() => string) | null;
   /** BaseCard 阴影 */
   cardShadow?: 'always' | 'hover' | 'never';
 
@@ -121,11 +120,17 @@ const onlineUserIds = computed<ReadonlySet<string>>(
   () => new Set(toValue(userOnlineSource.value.source).map(String)),
 );
 
-let requestClient: DisguiseRequestClient | null = null;
-let dictLoader: DisguiseOptions['fetchAllDictData'];
-let fileUploader: DisguiseOptions['uploadFile'];
-let imageBaseUrl = '';
-
+/**
+ * 注入项用 ref 存放：宿主常在组件挂载之后才 setupDisguise，
+ * 非响应式的 let 会让 computed 里的读取永远停在首次求值时的空值。
+ */
+const requestClient = shallowRef<DisguiseRequestClient | null>(null);
+const dictLoader =
+  shallowRef<NonNullable<DisguiseOptions['fetchAllDictData']>>();
+const dictDataSourceVersion = ref(0);
+const fileUploader = shallowRef<NonNullable<DisguiseOptions['uploadFile']>>();
+const imageBaseUrl = ref('');
+const accessCheckerInjected = ref(false);
 /**
  * 写入组件运行时需要的请求、上传、字典和文案。
  */
@@ -135,8 +140,12 @@ export function configureDisguise(options: DisguiseOptions) {
   if (options.translateLanguages !== undefined) {
     translateLanguages.value = options.translateLanguages;
   }
-  if (options.request) requestClient = options.request;
-  if (options.fetchAllDictData) dictLoader = options.fetchAllDictData;
+  if (options.request !== undefined) requestClient.value = options.request;
+  if (options.fetchAllDictData !== undefined) {
+    dictLoader.value = options.fetchAllDictData ?? undefined;
+    // 重新注入意味着数据源换了，全量字典缓存必须失效。
+    dictDataSourceVersion.value += 1;
+  }
   if (
     options.fetchAllUserData !== undefined &&
     options.fetchAllUserData !== userDataLoader.value
@@ -150,10 +159,18 @@ export function configureDisguise(options: DisguiseOptions) {
   if (options.userOnline !== undefined) {
     userOnlineSource.value = { source: options.userOnline };
   }
-  if (options.uploadFile) fileUploader = options.uploadFile;
-  if (options.imageBaseUrl !== undefined) imageBaseUrl = options.imageBaseUrl;
-  if (options.hasAccess) accessChecker.value = options.hasAccess;
-  if (options.getAccessToken) accessTokenReader.value = options.getAccessToken;
+  if (options.uploadFile !== undefined) {
+    fileUploader.value = options.uploadFile ?? undefined;
+  }
+  if (options.imageBaseUrl !== undefined)
+    imageBaseUrl.value = options.imageBaseUrl;
+  if (options.hasAccess !== undefined) {
+    accessChecker.value = options.hasAccess ?? (() => true);
+    accessCheckerInjected.value = Boolean(options.hasAccess);
+  }
+  if (options.getAccessToken !== undefined) {
+    accessTokenReader.value = options.getAccessToken ?? (() => '');
+  }
   if (options.cardShadow) cardShadow.value = options.cardShadow;
   if (options.paginationConfig) {
     paginationConfig.value = {
@@ -182,23 +199,33 @@ export function getTranslateLanguages(): Ref<TranslateLanguage[]> {
 }
 
 export function getRequestClient() {
-  return requestClient;
+  return requestClient.value ?? undefined;
 }
 
 export function loadDictData(): Promise<Record<string, DictValueItem[]>> {
-  return dictLoader?.() ?? Promise.resolve({});
+  return dictLoader.value?.() ?? Promise.resolve({});
+}
+
+/** 全量字典的数据源版本；宿主重新注入 loader 后自增，用于隔离查询缓存。 */
+export function getDictDataSourceVersion() {
+  return dictDataSourceVersion;
 }
 
 export function getFileUploader() {
-  return fileUploader;
+  return fileUploader.value;
 }
 
 export function getImageBaseUrl() {
-  return imageBaseUrl;
+  return imageBaseUrl.value;
 }
 
 export function getAccessChecker() {
   return accessChecker;
+}
+
+/** 宿主是否注入过权限判定；未注入时按钮权限默认放行。 */
+export function hasInjectedAccessChecker() {
+  return accessCheckerInjected.value;
 }
 
 export function getAccessToken() {

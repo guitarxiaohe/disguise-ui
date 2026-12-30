@@ -228,7 +228,6 @@ const fields: CrudPageField[] = [
 | `onDelete(row)`                | 行内删除；未配置 `onBatchDelete` 时，批量删除会逐行调用 | 返回 `false` 时中止后续删除               |
 | `onBatchDelete(rows)`          | 批量删除，优先级高于逐行 `onDelete`                     | 返回 `false` 时不提示成功、不刷新         |
 | `resolveFormValues(mode, row)` | 编辑或查看打开前拉取详情，结果会合并进当前行并回填表单  | —                                         |
-| `onExport()`                   | 点击导出，优先级高于 `exportUrl`                        | 返回 `false` 时不提示「导出任务已提交」   |
 
 抛出异常时，组件会提示对应的失败文案。
 
@@ -238,7 +237,7 @@ const fields: CrudPageField[] = [
 
 ## 工具栏
 
-默认工具栏包含新增、批量删除、导入和导出。新增在配置了 `onCreate` 时显示；批量删除在配置了 `onDelete` 或 `onBatchDelete` 时显示，未选中行时禁用。导入和导出默认显示，可通过 `showImport`、`showExport` 隐藏。
+默认工具栏包含新增、批量删除、导入和导出。新增在配置了 `onCreate` 时显示；批量删除在配置了 `onDelete` 或 `onBatchDelete` 时显示，未选中行时禁用。导入和导出默认显示，可通过 `showImport`、`showExport` 隐藏；导出按钮只在配置了 `exportConfig` 或 `exportUrl` 时出现。
 
 ```vue
 <CrudPage
@@ -246,7 +245,11 @@ const fields: CrudPageField[] = [
   :on-create="createUser"
   :on-delete="deleteUser"
   import-url="/api/system/user/import"
-  export-url="/api/system/user/export"
+  :export-config="{
+    url: '/api/system/user/export',
+    name: '用户列表.xlsx',
+    onExport: ({ queryParmas }) => ({ ...queryParmas }),
+  }"
   @toolbar-action="handleToolbarAction"
 />
 ```
@@ -264,11 +267,7 @@ const fields: CrudPageField[] = [
 
 传入 `importUrl` 后会自动使用内置 `ImportDialog` 完成文件上传。它可以是字符串（表示导入接口），也可以是对象，同时配置 `api`、`templateUrl` 和 `templateMethod`。需要调整导入弹窗时，通过 `tableProps.importDialog` 传入，`importUrl` 会覆盖其中同名配置。
 
-导出按以下顺序处理：
-
-1. 配置了 `onExport`：执行自定义逻辑
-2. 配置了 `exportUrl`：请求接口并按响应头下载文件
-3. 两者都没有：触发 `toolbar-action`，载荷为 `export`
+导出走 `exportConfig`：`onExport({ rows, queryParams })` 的返回值作为请求体（`queryParmas` 为历史拼写，仍会一并传入，新代码请用 `queryParams`）。默认不改变导出范围：需要只导勾选行时开 `includeSelectedIds`，组件按 `idKey`（回退 `rowKey`）把主键拼成 `ids` 逗号串补进请求体；未开启、未勾选或一个主键都取不到时都不传 `ids`，由后端按查询条件导出全部；`onExport` 自己返回了 `ids` 时以页面为准、不再注入。`onExport` 只做副作用返回空值时退回当前查询条件，返回数组则原样发送。地址可来自 `exportConfig.url` 或 `exportUrl`，请求以 `requestClient.download` 发出，按响应头 `filename` 落盘，缺失时用 `name` 兜底。导出期间显示全屏加载并把按钮置为 loading，重复点击不会再次发请求。
 
 工具栏可以通过 `pushToolbarActions` 在默认按钮后追加按钮，不影响表格行内的 `pushActions`：
 
@@ -305,41 +304,41 @@ const fields: CrudPageField[] = [
 
 ## Props
 
-| 名称                 | 类型                                                                                 | 默认值                      | 说明                                                                     |
-| -------------------- | ------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------ |
-| `fields`             | `CrudPageField[]`                                                                    | `[]`                        | 字段元数据                                                               |
-| `data`               | `Record[] \| TableEntityDataFetcher`                                                 | `[]`                        | 表格数据或取数函数                                                       |
-| `rowKey`             | `string`                                                                             | `'id'`                      | 行唯一标识，新增时会从提交值中移除                                       |
-| `actions`            | `TableEntityActionName[]`                                                            | 按处理函数推导              | 行内按钮：`view`、`edit`、`copy`、`delete`                               |
-| `pushToolbarActions` | `CrudPageToolbarAction[]`                                                            | `[]`                        | 追加到默认工具栏之后                                                     |
-| `permissionCode`     | `string`                                                                             | `tableProps.permissionCode` | 按钮权限前缀                                                             |
-| `showImport`         | `boolean`                                                                            | `true`                      | 是否显示导入按钮                                                         |
-| `showExport`         | `boolean`                                                                            | `true`                      | 是否显示导出按钮                                                         |
-| `createTitle`        | `string`                                                                             | `'新增'`                    | 新增抽屉标题                                                             |
-| `editTitle`          | `string`                                                                             | `'编辑'`                    | 编辑抽屉标题                                                             |
-| `viewTitle`          | `string`                                                                             | `'详情'`                    | 查看抽屉标题                                                             |
-| `addButtonText`      | `string`                                                                             | `'新增'`                    | 新增按钮文字                                                             |
-| `defaultValues`      | `Record`                                                                             | `{}`                        | 新增时合并进表单的默认值                                                 |
-| `importUrl`          | `string \| { api?: string; templateUrl?: string; templateMethod?: 'GET' \| 'POST' }` | —                           | 导入接口配置；字符串表示导入接口，对象可同时配置导入和模板下载接口       |
-| `exportUrl`          | `string`                                                                             | —                           | 导出接口，点击后下载文件                                                 |
-| `confirmDelete`      | `boolean`                                                                            | `true`                      | 单行删除是否确认                                                         |
-| `deleteConfirmText`  | `string \| (row) => string`                                                          | `'确定要删除这条数据吗？'`  | 单行删除确认文案                                                         |
-| `searchFormProps`    | `CrudPageSearchFormProps`                                                            | `{}`                        | 搜索表单布局。可设 `schema`、`columns`、`collapsedRows`、`labelWidth` 等 |
-| `tableProps`         | `Partial<TableEntlty>`                                                               | `{}`                        | 透传给 `TableEntity`，不含 `columns`、`data`、`rowKey`                   |
-| `drawerProps`        | `Partial<DrawerFormPageProps>`                                                       | `{}`                        | 透传给抽屉，不含 `schema`、`title`、`mode`、`formValues`、`modelValue`   |
-| `onCreate`           | `CrudPageCreateHandler`                                                              | —                           | 新增提交                                                                 |
-| `onUpdate`           | `CrudPageUpdateHandler`                                                              | —                           | 编辑提交                                                                 |
-| `onDelete`           | `CrudPageDeleteHandler`                                                              | —                           | 删除                                                                     |
-| `onBatchDelete`      | `CrudPageBatchDeleteHandler`                                                         | —                           | 批量删除                                                                 |
-| `onExport`           | `CrudPageToolbarHandler`                                                             | —                           | 自定义导出                                                               |
-| `resolveFormValues`  | `CrudPageFormValuesResolver`                                                         | —                           | 编辑或查看时补充详情                                                     |
+| 名称                 | 类型                                                                                 | 默认值                      | 说明                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------ | --------------------------- | ------------------------------------------------------------------------------------ |
+| `fields`             | `CrudPageField[]`                                                                    | `[]`                        | 字段元数据                                                                           |
+| `data`               | `Record[] \| TableEntityDataFetcher`                                                 | `[]`                        | 表格数据或取数函数                                                                   |
+| `rowKey`             | `string`                                                                             | `'id'`                      | 行唯一标识，新增时会从提交值中移除                                                   |
+| `actions`            | `TableEntityActionName[]`                                                            | 按处理函数推导              | 行内按钮：`view`、`edit`、`copy`、`delete`                                           |
+| `pushToolbarActions` | `CrudPageToolbarAction[]`                                                            | `[]`                        | 追加到默认工具栏之后                                                                 |
+| `permissionCode`     | `string`                                                                             | `tableProps.permissionCode` | 按钮权限前缀                                                                         |
+| `showImport`         | `boolean`                                                                            | `true`                      | 是否显示导入按钮                                                                     |
+| `showExport`         | `boolean`                                                                            | `true`                      | 是否显示导出按钮                                                                     |
+| `createTitle`        | `string`                                                                             | `'新增'`                    | 新增抽屉标题                                                                         |
+| `editTitle`          | `string`                                                                             | `'编辑'`                    | 编辑抽屉标题                                                                         |
+| `viewTitle`          | `string`                                                                             | `'详情'`                    | 查看抽屉标题                                                                         |
+| `addButtonText`      | `string`                                                                             | `'新增'`                    | 新增按钮文字                                                                         |
+| `defaultValues`      | `Record`                                                                             | `{}`                        | 新增时合并进表单的默认值                                                             |
+| `importUrl`          | `string \| { api?: string; templateUrl?: string; templateMethod?: 'GET' \| 'POST' }` | —                           | 导入接口配置；字符串表示导入接口，对象可同时配置导入和模板下载接口                   |
+| `exportUrl`          | `string`                                                                             | —                           | 导出接口地址，`exportConfig.url` 未配置时使用                                        |
+| `exportConfig`       | `ExportConfig`                                                                       | —                           | 导出配置：`url`、`name`、`method`、`idKey`、`includeSelectedIds`、`onExport`         |
+| `confirmDelete`      | `boolean`                                                                            | `true`                      | 单行删除是否确认                                                                     |
+| `deleteConfirmText`  | `string \| (row) => string`                                                          | `'确定要删除这条数据吗？'`  | 单行删除确认文案                                                                     |
+| `searchFormProps`    | `CrudPageSearchFormProps`                                                            | `{}`                        | 搜索表单布局。可设 `schema`、`columns`、`collapsedRows`、`labelGap`、`labelWidth` 等 |
+| `tableProps`         | `Partial<TableEntlty>`                                                               | `{}`                        | 透传给 `TableEntity`，不含 `columns`、`data`、`rowKey`                               |
+| `drawerProps`        | `Partial<DrawerFormPageProps>`                                                       | `{}`                        | 透传给抽屉，不含 `schema`、`title`、`mode`、`formValues`、`modelValue`               |
+| `onCreate`           | `CrudPageCreateHandler`                                                              | —                           | 新增提交                                                                             |
+| `onUpdate`           | `CrudPageUpdateHandler`                                                              | —                           | 编辑提交                                                                             |
+| `onDelete`           | `CrudPageDeleteHandler`                                                              | —                           | 删除                                                                                 |
+| `onBatchDelete`      | `CrudPageBatchDeleteHandler`                                                         | —                           | 批量删除                                                                             |
+| `resolveFormValues`  | `CrudPageFormValuesResolver`                                                         | —                           | 编辑或查看时补充详情                                                                 |
 
 ## Events
 
-| 事件             | 载荷                      | 说明                                                   |
-| ---------------- | ------------------------- | ------------------------------------------------------ |
-| `action`         | `{ action: string, row }` | 行操作点击，内置操作也会触发                           |
-| `toolbar-action` | `string`                  | 工具栏追加按钮的 `name`，或未配置导出方式时的 `export` |
+| 事件             | 载荷                      | 说明                                   |
+| ---------------- | ------------------------- | -------------------------------------- |
+| `action`         | `{ action: string, row }` | 行操作点击，内置操作也会触发           |
+| `toolbar-action` | `string`                  | `pushToolbarActions` 追加按钮的 `name` |
 
 ## 插槽
 
@@ -369,6 +368,23 @@ const fields: CrudPageField[] = [
 </CrudPage>
 ```
 
+## 查询条件归一化
+
+内置查询表单与 `search` 插槽共用一份归一化规则，`search`、`reset` 事件以及插槽里 `search()` / `reset()` 交给接口的 payload 因此完全一致：
+
+| 字段值                      | 归一结果                                          |
+| --------------------------- | ------------------------------------------------- |
+| `' 张三 '`                  | `'张三'`，字符串两端去空白                        |
+| `''` / `null` / `undefined` | 该键整个剔除，界面上没填就等于不参与查询          |
+| `[]`                        | 该键整个剔除                                      |
+| `['a', '', ' b ']`          | `['a', 'b']`，逐项去空白后剔除空项                |
+| `[start, end]` 日期区间     | 拆成 `${prop}Start`、`${prop}End`，空的一端不输出 |
+| `0` / `false`               | 原样保留，不算空值                                |
+
+日期区间按值形态识别（`Date` 对象或以 `YYYY-MM-DD` 这类日期开头的字符串），所以两个数字 id 的多选值不会被误当成区间。`Start` / `End` 是固定后缀，后端无需为每个字段单独约定字段名。
+
+`getSearchValues()` 返回的就是归一化之后的条件，可直接用于导出、分页请求；查询区隐藏的字段不会出现在里面。
+
 ## 暴露方法
 
 ```ts
@@ -379,5 +395,6 @@ pageRef.value?.openEdit(row);
 pageRef.value?.openView(row);
 pageRef.value?.reload(); // 可传页码，例如 reload(1)
 pageRef.value?.close();
-pageRef.value?.drawerApi; // DrawerFormPage 实例方法
+pageRef.value?.getSearchValues(); // 归一化后的查询条件
+pageRef.value?.drawerApi; // 已废弃：直接 open() 会漏掉当前模式与行上下文
 ```

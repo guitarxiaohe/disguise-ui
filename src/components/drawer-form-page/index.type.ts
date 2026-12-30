@@ -26,7 +26,7 @@ export type DrawerFormPageProps = {
   schema?: SchemaFormItem[];
   /** 表单值，配合 v-model:form-values 使用 */
   formValues?: DrawerFormValues;
-  /** 普通模式下的抽屉宽度 */
+  /** 普通模式下的抽屉宽度；不传时含明细行表格的表单取 80%，其余 560px */
   size?: number | string;
   /** 抽屉打开方向 */
   direction?: 'btt' | 'ltr' | 'rtl' | 'ttb';

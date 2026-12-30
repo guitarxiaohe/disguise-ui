@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-label="SP17 系列圆形连接器总览">
+<defs>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0v20" fill="none" stroke="#dfe5ec" stroke-width="0.6"/></pattern>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8edf3"/><stop offset="0.5" stop-color="#b9c4d1"/><stop offset="1" stop-color="#8c9aab"/></linearGradient>
+<linearGradient id="shell" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3d4b5c"/><stop offset="0.45" stop-color="#7d8b9c"/><stop offset="1" stop-color="#2f3a48"/></linearGradient>
+</defs>
+<rect width="640" height="400" fill="#f7f9fb"/><rect width="640" height="400" fill="url(#grid)"/>
+<rect x="8" y="8" width="624" height="384" fill="none" stroke="#c7d0da" stroke-width="1.4"/>
+<text x="24" y="38" font-family="Helvetica,Arial,sans-serif" font-size="19" fill="#1f2937" font-weight="600">SP17 系列圆形连接器总览</text>
+<line x1="24" y1="48" x2="616" y2="48" stroke="#c7d0da"/>
+<g transform="translate(60,120)">
+<rect x="0" y="46" width="150" height="46" rx="10" fill="url(#shell)"/>
+<rect x="150" y="38" width="26" height="62" rx="6" fill="url(#metal)" stroke="#5b6878"/>
+<circle cx="196" cy="69" r="34" fill="url(#metal)" stroke="#5b6878" stroke-width="2"/>
+<circle cx="196" cy="69" r="24" fill="#22303f"/>
+<g fill="#c9d4e0"><circle cx="188" cy="60" r="4"/><circle cx="204" cy="60" r="4"/><circle cx="188" cy="78" r="4"/><circle cx="204" cy="78" r="4"/><circle cx="196" cy="69" r="4"/></g>
+<path d="M0 69C-16 69-26 84-40 84" fill="none" stroke="#455263" stroke-width="12" stroke-linecap="round"/>
+<text x="150" y="130" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#4b5563">SP1710 电缆型</text>
+</g>
+<g transform="translate(400,120)">
+<rect x="-8" y="18" width="16" height="104" fill="#dde3ea" stroke="#a9b4c0"/>
+<rect x="8" y="40" width="60" height="60" rx="8" fill="url(#shell)"/>
+<circle cx="86" cy="70" r="30" fill="url(#metal)" stroke="#5b6878" stroke-width="2"/>
+<circle cx="86" cy="70" r="20" fill="#22303f"/>
+<g fill="#c9d4e0"><circle cx="79" cy="63" r="3.6"/><circle cx="93" cy="63" r="3.6"/><circle cx="79" cy="78" r="3.6"/><circle cx="93" cy="78" r="3.6"/></g>
+<text x="40" y="130" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#4b5563">SP1712 面板后螺母型</text>
+</g>
+<text x="24" y="72" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#4b5563">50 A 额定电流 · IP68 · -55℃ 至 125℃ · 镀金触点</text>
+<text x="616" y="380" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#8a95a3">disguise-ui scenario placeholder</text>
+</svg>

@@ -100,3 +100,32 @@ const fields: CrudPageField[] = [
 ## 权限指令
 
 `CrudPage` 和 `TableEntity` 会使用宿主应用的 `v-access` 指令控制按钮显隐。未注册该指令时，按钮仍会渲染；注入 `hasAccess` 后，组件内部的权限判断会按返回值过滤操作。
+
+指令由宿主注册，判定复用 `setupDisguise({ hasAccess })` 的返回值即可：
+
+```ts
+import { effectScope, watch } from 'vue';
+import { useAccess } from 'disguise-ui';
+
+const { hasAccessByCodes } = useAccess();
+
+app.directive('access', {
+  mounted(el, binding) {
+    const scope = effectScope();
+    scope.run(() =>
+      watch(
+        () => hasAccessByCodes(binding.value ?? []),
+        // 组件自带的 display 样式会盖掉 [hidden]，这里用内联样式
+        (allowed) => (el.style.display = allowed ? '' : 'none'),
+        { immediate: true },
+      ),
+    );
+    el._accessScope = scope;
+  },
+  unmounted(el) {
+    el._accessScope?.stop();
+  },
+});
+```
+
+`watch` 是必要的：权限集合常在登录后才拉到，静态判定一次会让按钮一直隐藏。文档站的完整实现见 `docs/.vitepress/theme/access.ts`，交互示例见 [完整业务场景 · 权限码与在线状态](/components/full-scenario#permission-online)。

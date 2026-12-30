@@ -27,6 +27,7 @@ import {
 } from 'vue';
 
 import { useAccess } from '@/runtime/access';
+import { warnOnce } from '@/runtime/dev';
 import { getPaginationConfig } from '@/runtime/context';
 
 import ImportDialog from '@/components/import-dialog/index';
@@ -61,7 +62,11 @@ import { useTableSelection } from './composables/use-table-selection';
 import { useTablePersistence } from './composables/use-table-persistence';
 import { applyColumnSlots } from './utils/column-slots';
 import { filterPushActions } from './utils/push-actions';
-import { listExpandColumnKey, listExpandStateKey } from './utils/list-expand';
+import {
+  listExpandColumnKey,
+  listExpandStateKey,
+  rowIdentity,
+} from './utils/list-expand';
 
 const props = withDefaults(defineProps<TableEntityProps>(), {
   cache: 1,
@@ -113,6 +118,8 @@ const emit = defineEmits<{
   ];
 
   pageChange: [page: number];
+  /** 异步取数失败，payload 为原始错误 */
+  error: [error: Error];
   change: [payload: TableEntityChangePayload];
   refresh: [];
   /** 操作列按钮点击 */
@@ -163,6 +170,11 @@ const dataList = ref<Record<string, any>[]>([]);
 /** 列表折叠单元格的展开状态，key 为「行主键::列 key」 */
 const listExpandedKeys = ref(new Set<string>());
 const loading = ref(false);
+/**
+ * 只有最新一次请求可以写回，避免翻页/改条件时的迟到回包覆盖新数据。
+ * 必须在 props.data 的 immediate watch 之前声明，否则首屏加载会撞在暂时性死区里。
+ */
+let loadSeq = 0;
 const internalExpandedRowKeys = ref<TableEntityRowKey[]>([
   ...(props.defaultExpandedRowKeys ?? []),
 ]);
@@ -232,6 +244,8 @@ const preparedColumns = computed(() =>
   props.columns.filter(Boolean).map((column) => ({
     ...column,
     dataKey: column.dataKey ?? column.dataIndex,
+    // ElTableV2 的表头只导出 column.key，缺 key 会让列宽拖拽和本地存储找不到归属。
+    key: column.key ?? column.dataKey ?? column.dataIndex,
   })),
 );
 
@@ -239,9 +253,17 @@ const listExpandColumns = computed(() =>
   preparedColumns.value.filter((column) => column.type === 'listExpand'),
 );
 
-const listExpandEnabled = computed(
-  () => !props.tree && listExpandColumns.value.length > 0,
-);
+const listExpandEnabled = computed(() => {
+  if (!listExpandColumns.value.length) return false;
+  if (props.tree) {
+    warnOnce(
+      'table-entity-list-expand-tree',
+      'tree 模式下 listExpand 列不会生效（行高按固定值渲染），请改用展开行或关闭树形',
+    );
+    return false;
+  }
+  return true;
+});
 
 function toggleListExpand(key: string) {
   const next = new Set(listExpandedKeys.value);
@@ -425,6 +447,8 @@ function resetRemeasureBudget() {
 
 watch(rowMeasureSignature, resetRemeasureBudget);
 watch(() => dataList.value.length, resetRemeasureBudget);
+// 展开/收起是用户动作，必须重新拿到重量额度，否则几次之后内容又被裁掉。
+watch(listExpandedKeys, resetRemeasureBudget);
 
 onMounted(() => {
   if (typeof MutationObserver === 'undefined') return;
@@ -472,17 +496,18 @@ function withListExpandMeasureKey(
   const columnKeys = listExpandColumns.value.map((column) =>
     listExpandColumnKey(column),
   );
-  return rows.map((row) => {
+  return rows.map((row, index) => {
+    const identity = rowIdentity(row, index, rowKey);
     const flags = columnKeys
       .map((columnKey) =>
-        listExpandedKeys.value.has(listExpandStateKey(row[rowKey], columnKey))
+        listExpandedKeys.value.has(listExpandStateKey(identity, columnKey))
           ? '1'
           : '0',
       )
       .join('');
     const next: Record<string, any> = {
       ...row,
-      __measureKey: `${row[rowKey]}:${flags}:${measureGeneration.value}`,
+      __measureKey: `${identity}#${index}:${flags}:${measureGeneration.value}`,
     };
     if (Array.isArray(row[childrenKey])) {
       next[childrenKey] = withListExpandMeasureKey(row[childrenKey]);
@@ -496,6 +521,10 @@ const renderedTableData = computed(() =>
   listExpandEnabled.value
     ? withListExpandMeasureKey(tableData.value)
     : tableData.value,
+);
+
+const displayColumnsWithHeaderAlign = computed(() =>
+  buildColumnsWithHeaderAlign(displayColumns.value),
 );
 
 const selectionRows = computed(() =>
@@ -980,7 +1009,7 @@ const displayColumns = computed(() => {
   return fillColumnsToViewport(columns, resolvedTableWidth.value);
 });
 
-function applyColumnHeaderAlign(columns: ColumnsItem[]) {
+function buildColumnsWithHeaderAlign(columns: ColumnsItem[]) {
   return columns.map((column) => {
     const originalHeaderCellRenderer = column.headerCellRenderer;
     const field = getColumnField(column);
@@ -1048,6 +1077,7 @@ async function loadData() {
     return;
   }
 
+  const seq = ++loadSeq;
   loading.value = true;
   try {
     const response = await props.data({
@@ -1056,10 +1086,20 @@ async function loadData() {
       sortField: sortState.value.field,
       sortOrder: sortState.value.order,
     });
-    dataList.value = response.rows!;
-    total.value = response.total!;
+    if (seq !== loadSeq) return;
+    const rows = Array.isArray(response?.rows) ? response.rows : [];
+    const declared = Number(response?.total);
+    dataList.value = rows;
+    total.value =
+      Number.isFinite(declared) && declared >= rows.length
+        ? declared
+        : rows.length;
+  } catch (error) {
+    if (seq !== loadSeq) return;
+    // 保留上一次的数据，由宿主决定提示方式。
+    emit('error', error instanceof Error ? error : new Error(String(error)));
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
@@ -1184,6 +1224,12 @@ function onPageChange(page: number) {
 
 function handleSizeChange(size: number) {
   pagination.per_page = size;
+  const lastPage = Math.max(1, Math.ceil(resolvedTotal.value / size));
+  if (pagination.current_page > lastPage) {
+    pagination.current_page = lastPage;
+    // eslint-disable-next-line vue/custom-event-name-casing
+    emit('update:current_page', lastPage);
+  }
   // Keep the legacy snake_case event for existing consumers.
   // eslint-disable-next-line vue/custom-event-name-casing
   emit('update:per_page', size);
@@ -1220,7 +1266,6 @@ defineExpose({
       'table-entity--dynamic-row': listExpandEnabled,
     }"
   >
-    <div class="flex justify-between mb-1"></div>
     <!-- 工具栏 -->
     <div
       class="table-entity__toolbar"
@@ -1315,7 +1360,7 @@ defineExpose({
       @pointerdown="onRowPointerDown"
     >
       <ElTableV2
-        :columns="applyColumnHeaderAlign(displayColumns)"
+        :columns="displayColumnsWithHeaderAlign"
         :data="renderedTableData"
         :width="resolvedTableWidth"
         :height="resolvedTableHeight"
@@ -1348,17 +1393,11 @@ defineExpose({
     <div
       v-if="props.showPagination"
       ref="paginationRef"
-      class="table-entity__pagination flex items-center justify-between"
+      class="table-entity__pagination"
     >
       <!-- 选择了多少 -->
-      <div
-        v-if="getSelectedCount() > 0"
-        class="inline-flex h-8 shrink-0 items-center gap-2 rounded-full border border-[var(--el-color-primary-light-7)] bg-[var(--el-color-primary-light-9)] px-3 text-sm font-medium text-[var(--el-color-primary)] shadow-sm transition-colors"
-      >
-        <span
-          class="size-2 rounded-full bg-[var(--el-color-primary)] shadow-[0_0_0_3px_var(--el-color-primary-light-8)]"
-          aria-hidden="true"
-        ></span>
+      <div v-if="getSelectedCount() > 0" class="table-entity__selected-count">
+        <span class="table-entity__selected-dot" aria-hidden="true"></span>
         {{
           t('components.tableEntity.selectedCount', {
             count: getSelectedCount(),

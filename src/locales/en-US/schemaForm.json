@@ -1,8 +1,18 @@
 {
+  "collapseAll": "Show less",
   "copy": "Copy",
   "copied": "Copied",
-  "empty": "N/A",
+  "current": "Current",
+  "download": "Download",
+  "empty": "—",
+  "expandAll": "Show more",
+  "loadFailed": "Failed to load",
+  "preview": "Preview",
   "requiredNote": "Required",
+  "requiredRows": "Add at least one {field} row",
+  "translatedCount": "{translated}/{total} translated",
+  "untranslated": "Not translated",
+  "untranslatedCount": "{count} not translated",
   "yes": "Yes",
   "no": "No"
 }

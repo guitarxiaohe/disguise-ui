@@ -1,14 +1,10 @@
 <script setup lang="ts">
 import type { SchemaFormItem } from 'disguise-ui';
 
-import { ref } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 
 import { ElButton, ElDatePicker, ElMessage, ElTag } from 'element-plus';
 import { DrawerFormPage, useDrawerFormPage } from 'disguise-ui';
-
-import { setupScenarioRuntime } from '../../.vitepress/scenario/runtime';
-
-setupScenarioRuntime();
 
 const schema: SchemaFormItem[] = [
   {
@@ -22,7 +18,7 @@ const schema: SchemaFormItem[] = [
         label: '申请单号',
         type: 'text',
         defaultValue: 'SQ-2026-0142',
-        // 只读态渲染纯文本，copyable 在文本后补一个复制按钮。
+        // 字段级 readonly 才渲染纯文本，copyable 在文本后补一个复制按钮。
         readonly: true,
         copyable: true,
       },
@@ -97,6 +93,7 @@ const mode = ref<'create' | 'edit' | 'view'>('create');
 const submitting = ref(false);
 const loading = ref(false);
 const drawerRef = ref<InstanceType<typeof DrawerFormPage>>();
+let detailTimer: ReturnType<typeof setTimeout> | undefined;
 
 function open(modeName: 'create' | 'edit' | 'view') {
   mode.value = modeName;
@@ -113,11 +110,15 @@ function open(modeName: 'create' | 'edit' | 'view') {
           auditor: 'dev',
           reason: '客户样品需求，需在本周内完成上架。',
         };
-  // 模拟详情接口
-  setTimeout(() => {
+  // 模拟详情接口：重开时先清掉上一次的回调，否则旧定时器会复位新的 loading
+  clearTimeout(detailTimer);
+  detailTimer = setTimeout(() => {
+    detailTimer = undefined;
     loading.value = false;
   }, 500);
 }
+
+onBeforeUnmount(() => clearTimeout(detailTimer));
 
 async function handleSubmit(values: Record<string, any>) {
   submitting.value = true;

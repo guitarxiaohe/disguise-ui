@@ -52,8 +52,14 @@ export interface PictureUploadProps {
   baseFolder?: string;
   /** 是否给图片加中心水印 */
   addWatermark?: boolean;
-  /** 最大图片数量，大于 1 时启用多图模式 */
+  /**
+   * 最大图片数量，同时决定单图/多图模式：
+   * - 显式传入：以它为准，`1` 为单图（文件选择器不允许多选），`>1` 为多图并限制数量
+   * - 未传入：数组入参按多图处理且不额外限数，标量入参按单图处理
+   */
   maxCount?: number;
+  /** 静默模式：不弹出组件内置的上传成功/失败与校验提示，由宿主自行处理 */
+  silent?: boolean;
   /** 上传前裁剪配置 */
   crop?: PictureCropOptions;
   /** 裁剪后（未开启裁剪时为原图）的像素尺寸限制 */

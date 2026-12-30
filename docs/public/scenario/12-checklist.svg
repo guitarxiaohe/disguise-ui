@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-label="SP17 选型清单">
+<defs>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0v20" fill="none" stroke="#dfe5ec" stroke-width="0.6"/></pattern>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8edf3"/><stop offset="0.5" stop-color="#b9c4d1"/><stop offset="1" stop-color="#8c9aab"/></linearGradient>
+<linearGradient id="shell" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3d4b5c"/><stop offset="0.45" stop-color="#7d8b9c"/><stop offset="1" stop-color="#2f3a48"/></linearGradient>
+</defs>
+<rect width="640" height="400" fill="#f7f9fb"/><rect width="640" height="400" fill="url(#grid)"/>
+<rect x="8" y="8" width="624" height="384" fill="none" stroke="#c7d0da" stroke-width="1.4"/>
+<text x="24" y="38" font-family="Helvetica,Arial,sans-serif" font-size="19" fill="#1f2937" font-weight="600">SP17 选型清单</text>
+<line x1="24" y1="48" x2="616" y2="48" stroke="#c7d0da"/>
+<g font-family="Helvetica,Arial,sans-serif" font-size="14">
+<rect x="24" y="70" width="592" height="270" rx="8" fill="#ffffff" stroke="#c7d0da"/>
+<line x1="24" y1="104" x2="616" y2="104" stroke="#c7d0da"/><line x1="220" y1="70" x2="220" y2="340" stroke="#c7d0da"/>
+<text x="44" y="93" fill="#1f2937" font-weight="600">选型项</text><text x="240" y="93" fill="#1f2937" font-weight="600">本场景取值</text>
+<line x1="24" y1="116" x2="616" y2="116" stroke="#e6ebf1"/>
+<text x="44" y="132" fill="#4b5563">本体材质</text><text x="240" y="132" fill="#1f2937">PA66 / 锌合金镀镍</text>
+<line x1="24" y1="156" x2="616" y2="156" stroke="#e6ebf1"/>
+<text x="44" y="172" fill="#4b5563">防护等级</text><text x="240" y="172" fill="#1f2937">IP68（插合状态）</text>
+<line x1="24" y1="196" x2="616" y2="196" stroke="#e6ebf1"/>
+<text x="44" y="212" fill="#4b5563">额定电流</text><text x="240" y="212" fill="#1f2937">50 A（单芯）</text>
+<line x1="24" y1="236" x2="616" y2="236" stroke="#e6ebf1"/>
+<text x="44" y="252" fill="#4b5563">线径范围</text><text x="240" y="252" fill="#1f2937">0.5 – 10 mm²</text>
+<line x1="24" y1="276" x2="616" y2="276" stroke="#e6ebf1"/>
+<text x="44" y="292" fill="#4b5563">安装开孔</text><text x="240" y="292" fill="#1f2937">φ26 mm</text>
+</g>
+<text x="616" y="380" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#8a95a3">disguise-ui scenario placeholder</text>
+</svg>

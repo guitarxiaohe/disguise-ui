@@ -24,8 +24,10 @@ import type {
 
 import { computed, defineComponent, h, nextTick, ref, useSlots } from 'vue';
 
-import { useAccessStore } from '@/runtime/access';
+import { useAccess } from '@/runtime/access';
 import { downloadFileFromBlob } from '@/runtime/utils';
+
+import { withGlobalLoading } from '@/composables/use-global-loading';
 
 import { ElButton, ElMessage, ElMessageBox } from 'element-plus';
 
@@ -33,10 +35,12 @@ import { requestClient } from '@/runtime/request';
 import { $t as t } from '@/runtime/i18n';
 
 import { resolveFormField, resolveSearchField } from './field-schema';
+import { buildAuthHeaders, buildExportPayload } from './export.utils';
 
 import BaseCard from '../card/index.vue';
 import { useDrawerFormPage } from '../drawer-form-page';
 import SearchForm from '../search-form/index.vue';
+import { normalizeSearchQuery } from '../search-form/normalize';
 import TableEntity from '../table-entity/index.vue';
 
 const props = withDefaults(defineProps<CrudPageProps>(), {
@@ -87,6 +91,7 @@ const formOpenToken = ref(0);
 const selectedRows = ref<CrudPageRecord[]>([]);
 const searchValues = ref<SearchFormValues>({});
 const tableQuery = ref<SearchFormValues>({});
+const exporting = ref(false);
 
 const formFields = computed(() =>
   props.fields
@@ -109,6 +114,8 @@ const tableColumns = computed(() =>
   props.fields
     .filter((field) => field.table !== false)
     .filter((field) => field.type !== 'group')
+    // 明细行是行数组，默认不占列表列；显式写了 table 配置才渲染
+    .filter((field) => field.type !== 'array' || field.table !== undefined)
     .map((field) => {
       const tableConfig = typeof field.table === 'object' ? field.table : {};
       const cellType =
@@ -191,18 +198,36 @@ const resolvedSearchFormProps = computed(() => {
   return searchFormProps;
 });
 
+const { hasAccessByCodes } = useAccess();
+
+/**
+ * 按钮权限在库内算，不依赖宿主注册 `v-access` 指令。未配置 permissionCode
+ * 时保持放行，与 table-entity 行内按钮的规则一致。
+ */
+function hasButtonAccess(suffix: string) {
+  const code = resolvedPermissionCode.value;
+  return !code || hasAccessByCodes([`${code}:${suffix}`]);
+}
+
+const canAdd = computed(() => hasButtonAccess('add'));
+const canRemove = computed(() => hasButtonAccess('remove'));
+const canImport = computed(() => hasButtonAccess('import'));
+const canExport = computed(() => hasButtonAccess('export'));
+
 async function reloadWithSearchValues(values: SearchFormValues) {
-  tableQuery.value = { ...values };
+  tableQuery.value = normalizeSearchQuery(values);
   await nextTick();
-  await reload();
+  // 查询条件变了就回第 1 页，否则停在第 N 页刷新常常是一片空白
+  await reload(1);
 }
 
 function handleSearch(values: SearchFormValues) {
   void reloadWithSearchValues(values);
 }
 
-function handleSearchReset() {
-  void reloadWithSearchValues({});
+/** SearchForm 抛回的是复位后的默认条件，丢掉它会让界面有值、请求无值 */
+function handleSearchReset(values: SearchFormValues) {
+  void reloadWithSearchValues(values);
 }
 
 function handleCustomSearch(values = searchValues.value) {
@@ -270,14 +295,27 @@ function getTitle(mode: SchemaFormMode) {
   return props.viewTitle ?? t('components.crudPage.viewTitle');
 }
 
+/** 表单侧真正认识的字段，分组要摊到子项 */
+const formFieldProps = computed(
+  () =>
+    new Set(
+      formFields.value.flatMap((field) =>
+        field.type === 'group'
+          ? field.children.map((child) => child.prop)
+          : [field.prop],
+      ),
+    ),
+);
+
 function getRowValues(mode: SchemaFormMode, row?: CrudPageRecord) {
-  const values =
-    mode === 'create'
-      ? { ...props.defaultValues, ...(row ?? {}) }
-      : { ...(row ?? {}) };
-  if (mode === 'create' && props.rowKey in values) {
-    delete values[props.rowKey];
+  if (mode !== 'create') return { ...(row ?? {}) };
+
+  // 复制入口带进来的行只保留表单字段，行元数据不该被新增接口收走
+  const values: CrudPageRecord = { ...props.defaultValues };
+  for (const [key, value] of Object.entries(row ?? {})) {
+    if (formFieldProps.value.has(key)) values[key] = value;
   }
+  delete values[props.rowKey];
   return values;
 }
 
@@ -406,37 +444,49 @@ function openImport() {
 }
 
 async function handleExport() {
-  if (!props?.exportConfig) return;
-  const { onExport, name, url } = props.exportConfig;
-  if (onExport) {
-    try {
-      const accessStore = useAccessStore();
-      const result = onExport({
-        rows: selectedRows.value,
-        queryParmas: searchValues.value,
-      });
-      const response = await requestClient.download<RequestResponse<Blob>>(
-        normalizeRequestUrl(url),
-        {
-          responseReturn: 'raw',
-          data: { ...result, token: accessStore.accessToken },
-        },
-      );
-      const contentDisposition = getResponseHeader(
-        response.headers,
-        'content-disposition',
-      );
+  const config = props.exportConfig;
+  // onExport 只负责拼参数，地址仍可来自 README 承诺的 exportUrl
+  const url = config?.url ?? props.exportUrl;
+  if (!url || exporting.value) return;
 
-      downloadFileFromBlob({
-        fileName: resolveDownloadFileName(
-          contentDisposition,
-          name || 'export.xlsx',
-        ),
-        source: response.data,
-      });
-    } catch {
-      ElMessage.error(t('components.crudPage.exportFailed'));
-    }
+  exporting.value = true;
+  try {
+    await withGlobalLoading(
+      async () => {
+        const payload = buildExportPayload({
+          config,
+          query: { ...tableQuery.value },
+          rows: selectedRows.value,
+          rowKey: props.rowKey,
+        });
+        const response = await requestClient.download<RequestResponse<Blob>>(
+          normalizeRequestUrl(url),
+          {
+            data: payload,
+            headers: buildAuthHeaders(),
+            ...(config?.method ? { method: config.method } : {}),
+            responseReturn: 'raw',
+          },
+        );
+        const contentDisposition = getResponseHeader(
+          response.headers,
+          'content-disposition',
+        );
+
+        downloadFileFromBlob({
+          fileName: resolveDownloadFileName(
+            contentDisposition,
+            config?.name || 'export.xlsx',
+          ),
+          source: response.data,
+        });
+      },
+      { text: t('components.crudPage.exporting') },
+    );
+  } catch {
+    ElMessage.error(t('components.crudPage.exportFailed'));
+  } finally {
+    exporting.value = false;
   }
 }
 
@@ -553,8 +603,13 @@ defineExpose({
   close: drawerApi.close,
   getSelectedRows: () => tableRef.value?.getSelectedRows() ?? [],
   getSearchValues: () => ({ ...tableQuery.value }),
+  /**
+   * @deprecated 直接 open() 会绕过 currentMode、currentRow 的同步，提交时仍带着
+   * 上一行的上下文。请改用 openCreate、openEdit、openView、openCopy。
+   */
   drawerApi,
   openCreate,
+  openCopy: (row: CrudPageRecord) => openForm('create', row),
   openEdit: (row: CrudPageRecord) => openForm('edit', row),
   openView: (row: CrudPageRecord) => openForm('view', row),
   reload,
@@ -605,8 +660,7 @@ defineExpose({
       <template #buttons>
         <slot name="buttons" :selected-rows="selectedRows">
           <ElButton
-            v-access="[`${resolvedPermissionCode}:add`]"
-            v-if="props.onCreate"
+            v-if="props.onCreate && canAdd"
             type="primary"
             @click="openCreate"
           >
@@ -614,24 +668,23 @@ defineExpose({
           </ElButton>
 
           <ElButton
-            v-access="[`${resolvedPermissionCode}:remove`]"
-            v-if="props.onDelete || props.onBatchDelete"
+            v-if="(props.onDelete || props.onBatchDelete) && canRemove"
             type="danger"
             :disabled="selectedRows.length === 0"
             @click="removeSelected"
           >
             {{ t('components.tableEntity.batchDelete') }}
           </ElButton>
-          <ElButton
-            v-if="props.showImport"
-            v-access="[`${resolvedPermissionCode}:import`]"
-            @click="openImport"
-          >
+          <ElButton v-if="props.showImport && canImport" @click="openImport">
             {{ t('components.tableEntity.import') }}
           </ElButton>
           <ElButton
-            v-if="props.showExport && props.exportConfig"
-            v-access="[`${resolvedPermissionCode}:export`]"
+            v-if="
+              props.showExport &&
+              (props.exportConfig || props.exportUrl) &&
+              canExport
+            "
+            :loading="exporting"
             @click="handleExport"
           >
             {{ t('components.tableEntity.export') }}

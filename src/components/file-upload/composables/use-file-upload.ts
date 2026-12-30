@@ -9,13 +9,25 @@ import type { AttachmentData } from '../file-upload.type';
  *
  * 提供文件上传、状态管理、文件操作等功能
  */
-import { computed, ref, watch } from 'vue';
+import {
+  computed,
+  getCurrentScope,
+  onScopeDispose,
+  ref,
+  unref,
+  watch,
+} from 'vue';
 import { useI18n } from '@/runtime/i18n';
 
 import { useImageUrl } from '@/composables/use-image-url';
 import { uploadFile } from '@/services/file-upload';
 import { ElMessage } from 'element-plus';
 
+import {
+  buildAcceptAttribute,
+  isFileAcceptedByRules,
+  normalizeAccept,
+} from './accept';
 import { useFileType } from './use-file-type';
 import { resolvePendingFileData } from './use-file-upload.utils';
 
@@ -46,6 +58,10 @@ export interface UseFileUploadOptions {
   baseFolder?: Ref<string | undefined>;
   /** 是否给图片加中心水印 */
   addWatermark?: Ref<boolean | undefined>;
+  /** 静默模式：不弹出组件内置的成功/失败提示，由宿主自行处理 */
+  silent?: boolean | Ref<boolean | undefined>;
+  /** 数组入参时回写完整附件对象，避免附件元信息被降级成地址字符串 */
+  emitObject?: boolean | Ref<boolean | undefined>;
 }
 
 /**
@@ -77,6 +93,21 @@ export const useFileUpload = (options: UseFileUploadOptions) => {
   const uploadingFile = ref<File | null>(null); // 正在上传的文件
   const uploadError = ref<string>(''); // 上传错误信息
   const pendingFileData = ref<AttachmentData | null>(null);
+
+  // 上传代次令牌：runtime 的上传入口不透出 signal，删除或卸载后只能靠令牌作废在途回包
+  let requestSeq = 0;
+  const invalidateRequest = () => {
+    requestSeq += 1;
+  };
+  if (getCurrentScope()) onScopeDispose(invalidateRequest);
+
+  const isSilent = () => Boolean(unref(options.silent));
+  const notifySuccess = (message: string) => {
+    if (!isSilent()) ElMessage.success(message);
+  };
+  const notifyError = (message: string) => {
+    if (!isSilent()) ElMessage.error(message);
+  };
 
   /**
    * 获取文件数据
@@ -177,7 +208,9 @@ export const useFileUpload = (options: UseFileUploadOptions) => {
    */
   const getFileIconSvg = fileType.iconSvg;
 
-  const acceptAttr = computed(() => options.accept.value.join(','));
+  const acceptRules = computed(() => normalizeAccept(options.accept.value));
+
+  const acceptAttr = computed(() => buildAcceptAttribute(acceptRules.value));
 
   /**
    * 文件上传前的验证
@@ -186,32 +219,20 @@ export const useFileUpload = (options: UseFileUploadOptions) => {
     // 清除之前的错误状态（重新上传时覆盖错误）
     uploadError.value = '';
 
-    // 验证文件类型
-    if (options.accept.value.length > 0) {
-      const isAccepted = options.accept.value.some((type) => {
-        // 支持通配符，如 image/*, .pdf
-        if (type.startsWith('.')) {
-          return rawFile.name.toLowerCase().endsWith(type.toLowerCase());
-        }
-        return rawFile.type
-          .toLowerCase()
-          .startsWith(type.toLowerCase().replace('*', ''));
-      });
-
-      if (!isAccepted) {
-        ElMessage.error(
-          t('components.fileUpload.typeNotAllowed', {
-            types: options.accept.value.join(', '),
-          }),
-        );
-        return false;
-      }
+    // 验证文件类型，判定与 input[accept] 共用同一份归一化结果
+    if (!isFileAcceptedByRules(acceptRules.value, rawFile)) {
+      notifyError(
+        t('components.fileUpload.typeNotAllowed', {
+          types: options.accept.value.join(', '),
+        }),
+      );
+      return false;
     }
 
     // 验证文件大小
     const sizeMB = rawFile.size / 1024 / 1024;
     if (sizeMB > options.maxSize.value) {
-      ElMessage.error(
+      notifyError(
         t('components.fileUpload.sizeLimitExceeded', {
           size: options.maxSize.value,
         }),
@@ -227,65 +248,78 @@ export const useFileUpload = (options: UseFileUploadOptions) => {
    */
   const handleUpload = async (uploadOptions: UploadRequestOptions) => {
     const file = uploadOptions.file as File;
+    const seq = ++requestSeq;
     uploadingFile.value = file;
     loading.value = true;
     uploadProgress.value = 0;
     uploadError.value = '';
 
-    const CHUNKED_THRESHOLD = 20 * 1024 * 1024; // 20MB
+    const handleProgress = (percent: number) => {
+      // 已删除或已重新上传时丢弃旧请求的进度
+      if (seq !== requestSeq) return;
+      uploadProgress.value = percent;
+    };
 
     try {
-      let attachmentData: AttachmentData;
       const uploadParams = {
         baseFolder: options.baseFolder?.value,
         addWatermark: options.addWatermark?.value,
       };
 
-      if (file.size > CHUNKED_THRESHOLD) {
-        // 大文件：分片上传
-        attachmentData = await uploadFile(
-          file,
-          (percent: number) => {
-            uploadProgress.value = percent;
-          },
-          uploadParams,
-        );
-      } else {
-        // 小文件：整文件上传
-        const uploadResponse = await uploadFile(
-          file,
-          (percent: number) => {
-            uploadProgress.value = percent;
-          },
-          uploadParams,
-        );
-        attachmentData = uploadResponse;
-      }
+      // services 层目前只有单一上传入口，不再按大小走重复分支误导调用方
+      const attachmentData = await uploadFile(
+        file,
+        handleProgress,
+        uploadParams,
+      );
+
+      if (seq !== requestSeq) return;
+
       uploadProgress.value = 100;
 
       pendingFileData.value = attachmentData;
 
-      options.onUpdate(attachmentData.fileUrl || attachmentData.url);
+      options.onUpdate(
+        unref(options.emitObject)
+          ? attachmentData
+          : attachmentData.fileUrl || attachmentData.url,
+      );
       options.onUploadSuccess?.(attachmentData);
 
-      ElMessage.success(t('components.fileUpload.uploadSuccess'));
+      notifySuccess(t('components.fileUpload.uploadSuccess'));
     } catch (error) {
+      if (seq !== requestSeq) return;
+
       const err = error as Error;
       uploadError.value =
         err.message || t('components.fileUpload.uploadRetryFailed');
       options.onUploadError?.(err);
-      ElMessage.error(uploadError.value);
+      notifyError(uploadError.value);
     } finally {
-      loading.value = false;
-      uploadingFile.value = null;
-      uploadProgress.value = 0;
+      if (seq === requestSeq) {
+        loading.value = false;
+        uploadingFile.value = null;
+        uploadProgress.value = 0;
+      }
     }
   };
 
   /**
-   * 删除文件
+   * 删除文件；上传中调用等同于取消，在途回包不再写回
    */
   const handleRemove = () => {
+    invalidateRequest();
+
+    const removed: AttachmentData | null =
+      fileData.value ??
+      (uploadingFile.value
+        ? {
+            name: uploadingFile.value.name,
+            type: uploadingFile.value.type,
+            size: uploadingFile.value.size,
+          }
+        : null);
+
     // 清除所有状态（包括错误状态）
     uploadError.value = '';
     pendingFileData.value = null;
@@ -294,8 +328,8 @@ export const useFileUpload = (options: UseFileUploadOptions) => {
     loading.value = false;
 
     options.onUpdate(undefined);
-    if (fileData.value) {
-      options.onRemove?.(fileData.value);
+    if (removed) {
+      options.onRemove?.(removed);
     }
   };
 
@@ -315,7 +349,7 @@ export const useFileUpload = (options: UseFileUploadOptions) => {
    */
   const handleDownload = () => {
     if (isError.value) {
-      ElMessage.error(t('components.fileUpload.fileDownloadError', {}));
+      notifyError(t('components.fileUpload.fileDownloadError', {}));
       return;
     }
     const url = resolvedFileUrl.value;

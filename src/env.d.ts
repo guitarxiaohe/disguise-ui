@@ -1,3 +1,8 @@
+// 构建期由 Vite 注入，用于把开发期提示挡在生产包之外。
+interface ImportMeta {
+  readonly env?: { DEV?: boolean; MODE?: string; PROD?: boolean };
+}
+
 declare module '*.vue' {
   import type { DefineComponent } from 'vue';
 

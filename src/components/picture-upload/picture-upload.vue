@@ -8,6 +8,11 @@ import type {
 
 import { computed, nextTick, onBeforeUnmount, ref, toRefs, watch } from 'vue';
 
+import { isFileAccepted } from '@/components/file-upload/composables/accept';
+import {
+  toAttachmentList,
+  toCommaString,
+} from '@/components/file-upload/composables/attachment-value';
 import { useFileUpload } from '@/components/file-upload/composables/use-file-upload';
 import { useMultipleFileUpload } from '@/components/file-upload/composables/use-multiple-file-upload';
 import { useImageUrl } from '@/composables/use-image-url';
@@ -41,7 +46,8 @@ const props = withDefaults(defineProps<PictureUploadProps>(), {
   selected: false,
   errorMessage: '',
   baseFolder: '',
-  maxCount: 1,
+  // 不预设默认值，才能区分「未传 maxCount」与「显式要求单图」
+  maxCount: undefined,
 });
 
 const emit = defineEmits<PictureUploadEmits>();
@@ -63,10 +69,25 @@ const slots = defineSlots<{
 }>();
 
 const { resolveImageUrl } = useImageUrl();
-const { accept, errorMessage, maxSize } = toRefs(props);
+const { accept, errorMessage, maxSize, silent } = toRefs(props);
 
-const isMultiple = computed(
-  () => props.maxCount > 1 || Array.isArray(props.modelValue),
+// 显式传入 maxCount 时以它为准，避免数组入参 + maxCount=1 时上限完全失效
+const isMultiple = computed(() =>
+  props.maxCount === undefined
+    ? Array.isArray(props.modelValue) ||
+      // 逗号串本身就是多图，只是宿主还停留在旧的值形态
+      (typeof props.modelValue === 'string' && props.modelValue.includes(','))
+    : props.maxCount > 1,
+);
+
+// 未传 maxCount 的多图沿用「不限数量」的既有行为
+const maxCountLimit = computed(() => {
+  if (props.maxCount !== undefined) return props.maxCount;
+  return isMultiple.value ? Number.POSITIVE_INFINITY : 1;
+});
+
+const reachedMaxCount = computed(
+  () => isMultiple.value && normalizedList.value.length >= maxCountLimit.value,
 );
 
 const isStringArray = computed(
@@ -78,12 +99,14 @@ const isStringArray = computed(
 const normalizeAttachment = (value: AttachmentData | string): AttachmentData =>
   typeof value === 'string' ? { url: value } : value;
 
-const normalizedList = computed<AttachmentData[]>(() => {
-  if (!Array.isArray(props.modelValue)) return [];
-  return props.modelValue.map(normalizeAttachment);
-});
+const isScalarString = computed(() => typeof props.modelValue === 'string');
+
+const normalizedList = computed<AttachmentData[]>(() =>
+  toAttachmentList(props.modelValue),
+);
 
 const toModelValue = (value: AttachmentData[] | undefined) => {
+  if (isScalarString.value) return toCommaString(value ?? []);
   if (!value) return isStringArray.value ? [] : undefined;
   return isStringArray.value
     ? value.map((item) => item.fileUrl || item.url || '')
@@ -91,6 +114,29 @@ const toModelValue = (value: AttachmentData[] | undefined) => {
 };
 
 /** ****************************** 上传状态 ********************************/
+
+const notifyError = (message: string) => {
+  if (!props.silent) ElMessage.error(message);
+};
+
+// 单图模式下回显的附件（数组入参时取首项）
+const singleModelValue = computed(() => {
+  if (isMultiple.value) return undefined;
+  const value = Array.isArray(props.modelValue)
+    ? props.modelValue[0]
+    : props.modelValue;
+  return (value as AttachmentData | string | undefined) || undefined;
+});
+
+// 数组入参时保持数组形态回写，避免宿主拿到的值被降级成标量
+const emitSingleValue = (value: AttachmentData | string | undefined) => {
+  if (!Array.isArray(props.modelValue)) {
+    emit('update:modelValue', value);
+    return;
+  }
+  const list = value === undefined ? [] : [normalizeAttachment(value)];
+  emit('update:modelValue', isStringArray.value ? toModelValue(list) : list);
+};
 
 const previewVisible = ref<boolean>(false);
 const localPreview = ref('');
@@ -102,20 +148,15 @@ const cropQueue: CropRequest[] = [];
 let activeCrop: CropRequest | undefined;
 
 const upload = useFileUpload({
-  modelValue: computed(() => {
-    if (isMultiple.value) return undefined;
-    return (
-      (props.modelValue as AttachmentData | string | undefined) || undefined
-    );
-  }),
+  modelValue: singleModelValue,
   maxSize,
   accept,
   errorMessage,
   baseFolder: computed(() => props.baseFolder || undefined),
   addWatermark: computed(() => props.addWatermark),
-  onUpdate: (value) => {
-    emit('update:modelValue', value);
-  },
+  silent,
+  emitObject: computed(() => Array.isArray(props.modelValue)),
+  onUpdate: emitSingleValue,
   onUploadSuccess: (file) => {
     emit('uploadSuccess', file);
   },
@@ -139,11 +180,21 @@ const multipleUpload = useMultipleFileUpload({
   ),
   maxSize,
   accept,
-  maxCount: toRefs(props).maxCount,
+  // 上限按归一化后的值下发，未传 maxCount 时保持既有的不限数行为
+  maxCount: computed(() =>
+    Number.isFinite(maxCountLimit.value) ? maxCountLimit.value : undefined,
+  ),
   errorMessage,
   baseFolder: computed(() => props.baseFolder || undefined),
   addWatermark: computed(() => props.addWatermark),
-  onUpdate: (value) => emit('update:modelValue', toModelValue(value)),
+  silent,
+  onUpdate: (value) => {
+    // 数组入参清空时回写空数组，避免宿主拿到 undefined
+    const next =
+      value ??
+      (Array.isArray(props.modelValue) ? ([] as AttachmentData[]) : undefined);
+    emit('update:modelValue', toModelValue(next));
+  },
   onUploadSuccess: (file) => emit('uploadSuccess', file),
   onUploadError: (error) => emit('uploadError', error),
   onRemove: (file) => emit('remove', file),
@@ -242,7 +293,7 @@ async function handleBeforeUpload(
 
   if (props.crop?.enabled) {
     if (!isAcceptedImage(file)) {
-      ElMessage.error(
+      notifyError(
         t('components.fileUpload.typeNotAllowed', {
           types: props.accept.join(', '),
         }),
@@ -256,7 +307,7 @@ async function handleBeforeUpload(
 
   const dimensionError = await validateImageDimensions(finalFile);
   if (dimensionError) {
-    ElMessage.error(dimensionError);
+    notifyError(dimensionError);
     return false;
   }
 
@@ -268,16 +319,7 @@ async function handleBeforeUpload(
 }
 
 function isAcceptedImage(file: File) {
-  return (
-    props.accept.length === 0 ||
-    props.accept.some((accepted) => {
-      if (accepted.startsWith('.')) {
-        return file.name.toLowerCase().endsWith(accepted.toLowerCase());
-      }
-      const pattern = accepted.toLowerCase().replace('*', '');
-      return file.type.toLowerCase().startsWith(pattern);
-    })
-  );
+  return isFileAccepted(props.accept, file);
 }
 
 function requestCrop(file: File) {
@@ -368,7 +410,7 @@ function handleMultiplePreview(index: number) {
 function handleDownload() {
   if (!props.showDownload) return;
   if (!imageUrl.value || !upload.fileData.value) {
-    ElMessage.error(t('components.fileUpload.fileDownloadError'));
+    notifyError(t('components.fileUpload.fileDownloadError'));
     return;
   }
   upload.handleDownload();
@@ -378,7 +420,7 @@ function handleMultipleDownload(file: AttachmentData) {
   if (!props.showDownload) return;
   const url = resolveImageUrl(file.fileUrl || file.url || file.name || '');
   if (!url) {
-    ElMessage.error(t('components.fileUpload.fileDownloadError'));
+    notifyError(t('components.fileUpload.fileDownloadError'));
     return;
   }
   const link = document.createElement('a');
@@ -399,12 +441,8 @@ function handleRemove() {
 
 function handleMultipleRemove(file: AttachmentData) {
   if (!props.showRemove || props.disabled) return;
-  const url = file.fileUrl || file.url || file.name || '';
-  const next = normalizedList.value.filter(
-    (item) => (item.fileUrl || item.url || item.name || '') !== url,
-  );
-  emit('update:modelValue', toModelValue(next));
-  emit('remove', file);
+  // 复用上传 composable 的匹配规则，避免同名图片删一条丢多条
+  multipleUpload.handleRemove(file);
 }
 
 function handleMultipleReorder(files: AttachmentData[]) {
@@ -423,13 +461,11 @@ function getAttachmentKey(file: AttachmentData) {
       class="picture-upload__uploader picture-upload__uploader--multiple"
       :class="uploaderClass"
       :show-file-list="false"
-      :multiple="true"
+      :multiple="maxCountLimit > 1"
       :before-upload="handleBeforeUpload"
       :http-request="handleUpload"
       :disabled="
-        props.disabled ||
-        multipleUpload.loading.value ||
-        (props.maxCount > 1 && normalizedList.length >= props.maxCount)
+        props.disabled || multipleUpload.loading.value || reachedMaxCount
       "
       :accept="acceptAttr"
     >
@@ -511,12 +547,12 @@ function getAttachmentKey(file: AttachmentData) {
         </div>
 
         <div
-          v-if="props.maxCount <= 1 || normalizedList.length < props.maxCount"
+          v-if="!props.disabled && !reachedMaxCount"
           class="picture-upload__placeholder"
           :style="containerStyle"
         >
-          <slot name="placeholder" :multiple="true">
-            <slot :multiple="true">
+          <slot name="placeholder" :multiple="maxCountLimit > 1">
+            <slot :multiple="maxCountLimit > 1">
               <ElIcon class="picture-upload__placeholder-icon" :size="28">
                 <Plus />
               </ElIcon>
@@ -549,6 +585,16 @@ function getAttachmentKey(file: AttachmentData) {
             :percentage="upload.uploadProgress.value"
           />
         </slot>
+        <!-- 上传中提供取消入口，作废逻辑与删除共用 -->
+        <button
+          v-if="props.showRemove && !props.disabled"
+          type="button"
+          class="picture-upload__remove"
+          :aria-label="t('common.cancel')"
+          @click.stop.prevent="handleRemove"
+        >
+          <ElIcon :size="12"><Close /></ElIcon>
+        </button>
       </div>
 
       <!-------------------------- 图片内容 -------------------------->
@@ -615,7 +661,11 @@ function getAttachmentKey(file: AttachmentData) {
       </div>
 
       <!-------------------------- 空状态 -------------------------->
-      <div v-else class="picture-upload__placeholder" :style="containerStyle">
+      <div
+        v-else-if="!props.disabled"
+        class="picture-upload__placeholder"
+        :style="containerStyle"
+      >
         <slot name="placeholder" :multiple="false">
           <slot :multiple="false">
             <ElIcon class="picture-upload__placeholder-icon" :size="28">
@@ -721,6 +771,7 @@ function getAttachmentKey(file: AttachmentData) {
 }
 
 .picture-upload__loading {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -819,11 +870,15 @@ function getAttachmentKey(file: AttachmentData) {
   opacity: 1;
 }
 
+/* 禁用只关掉上传入口：已上传的图仍要点开看 */
 .picture-upload__uploader.is-disabled {
-  .picture-upload__placeholder,
-  .picture-upload__image-wrap {
+  .picture-upload__placeholder {
     pointer-events: none;
     opacity: 0.6;
+  }
+
+  .picture-upload__image-wrap {
+    cursor: default;
   }
 }
 </style>

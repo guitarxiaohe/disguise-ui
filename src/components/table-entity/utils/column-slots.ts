@@ -24,6 +24,7 @@ import {
 import {
   listExpandColumnKey,
   listExpandStateKey,
+  rowIdentity,
   toListExpandLabels,
 } from './list-expand';
 
@@ -138,13 +139,13 @@ function renderBuiltinCell(
         ...cellProps,
         price: String(value || '0'),
         oldPrice: rowData[cellProps?.oldPrice] ?? null,
-        style: cellProps?.style ?? (() => ({})),
-        oldPriceStyle: cellProps?.oldPriceStyle ?? (() => ({})),
+        style: cellProps?.style,
+        oldPriceStyle: cellProps?.oldPriceStyle,
       });
     }
     case 'listExpand': {
       const stateKey = listExpandStateKey(
-        rowData?.[listExpand?.rowKey ?? 'id'],
+        rowIdentity(rowData, rowIndex, listExpand?.rowKey ?? 'id'),
         listExpandColumnKey(column),
       );
       return h(ListExpandCell, {

@@ -2,7 +2,7 @@
 
 把图标字体类名拼成 `disguiseicon-{icon}`。组件本身不包含字体文件。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_12-dicttag-imagesview-basecard-disguiseicon)。同一个图标分别用默认前缀与 `class-name`，对照 `disguiseicon-search` 和 `my-icon-search` 两种类名结果。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#misc-widgets)。同一个图标分别用默认前缀与 `class-name`，对照 `disguiseicon-search` 和 `my-icon-search` 两种类名结果。
 
 <script setup>
 import Basic from './demos/disguise-icon-basic.vue'

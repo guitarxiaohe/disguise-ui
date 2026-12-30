@@ -2,7 +2,7 @@
 
 Excel / CSV 导入弹窗，包含上传、预览、字段映射和结果反馈。`CrudPage` 传入 `importUrl` 后会自动使用它。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_11-importdialog-自定义流程与接口直传)。两条链路各一份弹窗：`parseFile` + `submitImport` 的自定义流程（可 `skipSteps` 跳过确认数据或字段映射、`onProgress` 推进度、返回部分失败看明细表）与只给 `api` 的接口直传（无步骤条，走注入的 `request`），另有 `tips`、`accept`、`maxSize`、`resetOnClose`、`uploadProps` 与全部事件日志。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#import-dialog)。两条链路各一份弹窗：`parseFile` + `submitImport` 的自定义流程（可 `skipSteps` 跳过确认数据或字段映射、`onProgress` 推进度、返回部分失败看明细表）与只给 `api` 的接口直传（无步骤条，走注入的 `request`），另有 `tips`、`accept`、`maxSize`、`resetOnClose`、`uploadProps` 与全部事件日志。
 
 <script setup>
 import Basic from './demos/import-dialog-basic.vue'
@@ -26,9 +26,11 @@ import duplicateSource from './demos/import-dialog-duplicate.vue?raw'
 
 未传 `api` 时组件按「上传文件 → 确认数据 → 字段映射 → 导入」四步推进：选择文件后调用 `parseFile` 解析出 sheet、预览列和预览行；确认数据页可切换 sheet 重新解析；字段映射页把 Excel 列对应到 `targetFields`；最后调用 `submitImport` 提交，进度通过入参 `onProgress` 回传。传入 `api` 后进入直传模式，组件隐藏步骤条，选择文件后直接上传给接口，由后端完成解析与导入。
 
+结果页的主文案取 `submitImport` 返回的 `description`（直传模式取响应里的同名字段），未给时按成功/失败回落到内置描述，`detail`（直传模式下也接受 `message` / `msg`）作为补充明细。返回里带 `successCount` 或 `failureCount` 时，结果页再多一行「成功 {success} 条，失败 {failure} 条」的汇总，缺失的一侧按 `0` 计；两个都不是数字时该行不渲染。
+
 ## 模板下载
 
-传入 `templateUrl` 时组件按 `templateMethod` 请求接口，优先用响应头 `content-disposition`、否则用 `templateName` 作为保存文件名，上传页同时显示「下载模板」入口；未传 `templateUrl` 时不显示该入口。
+传入 `templateUrl` 时组件按 `templateMethod` 请求接口，优先用响应头 `content-disposition`、否则用 `templateName` 作为保存文件名，上传页同时显示「下载模板」入口；未传 `templateUrl` 时不显示该入口。`templateName` 未传时用多语言文案 `components.importDialog.templateFileName`（中文为「导入模板」）。请求期间下载按钮置为禁用并重复点击无效，避免连点起多个请求；`templateShow: false` 可以整体隐藏这一行。未传 `templateUrl` 只传了 `templateName` 时点击按钮抛 `downloadTemplate`，由宿主自己下载。
 
 <ClientOnly>
   <DemoBlock :source="templateSource">
@@ -54,11 +56,13 @@ import duplicateSource from './demos/import-dialog-duplicate.vue?raw'
 | `api`             | `string`                                         | —                   | 导入上传接口；传入后组件内部提交文件                                                 |
 | `templateUrl`     | `string`                                         | —                   | 模板下载接口                                                                         |
 | `templateMethod`  | `'GET' \| 'POST'`                                | `'POST'`            | 模板下载请求方法                                                                     |
-| `templateName`    | `string`                                         | `'导入模版'`        | 下载文件名                                                                           |
+| `templateName`    | `string`                                         | 内置文案            | 模板下载文件名；未传时取 `components.importDialog.templateFileName`                  |
+| `templateShow`    | `boolean`                                        | `true`              | 是否显示上传页的「下载模板」行；仍需要 `templateUrl` 才会发起下载                    |
+| `uploadProps`     | `Partial<UploadProps>`                           | `{}`                | 透传给内部 `ElUpload` 的属性，同名属性以 `uploadProps` 为准                          |
 | `title`           | `string`                                         | 内置文案            | 弹窗标题                                                                             |
 | `defaultMode`     | `ImportDialogMode`                               | `'create'`          | 默认导入模式，随解析、导入请求提交                                                   |
 | `modes`           | `ImportDialogModeOption[]`                       | 新增、更新          | 导入模式选项；当前版本无选择入口                                                     |
-| `accept`          | `string[]`                                       | `['.xls', '.xlsx']` | 允许的文件扩展名                                                                     |
+| `accept`          | `string[]`                                       | `['.xls', '.xlsx']` | 允许的类型，归一化后按后缀或 MIME 匹配（空数组不校验）                               |
 | `maxSize`         | `number`                                         | `5`                 | 文件大小上限，单位 MB                                                                |
 | `maxPreviewCount` | `number`                                         | `100`               | 预览汇总文案中的最大统计行数，表格实际行数由 `parseFile` 返回的 `previewRows` 决定   |
 | `tips`            | `string[]`                                       | 内置文案            | 上传页提示                                                                           |

@@ -6,10 +6,12 @@ import type { AttachmentData } from '../file-upload.type';
  *
  * 封装文件上传的三种状态：加载中、错误、成功
  */
-import { h } from 'vue';
+import type { Component } from 'vue';
+
+import { computed, h } from 'vue';
 import { useI18n } from '@/runtime/i18n';
 
-import { Delete, Download, View } from '@element-plus/icons-vue';
+import { Close, Delete, Download, View } from '@element-plus/icons-vue';
 import { ElIcon, ElTooltip } from 'element-plus';
 
 interface Props {
@@ -62,82 +64,91 @@ const props = withDefaults(defineProps<Props>(), {
 });
 const { t } = useI18n();
 
+interface FileActionConfig {
+  /** tooltip 与无障碍名称 */
+  label: string;
+  icon: Component;
+  handler: () => void;
+}
+
+/** 图标本身不是可聚焦控件，需显式补齐 role/tabindex/aria-label 与键盘触发 */
+const renderAction = ({ label, icon, handler }: FileActionConfig) =>
+  h(
+    ElTooltip,
+    { content: label, placement: 'top-start' },
+    {
+      default: () =>
+        h(
+          ElIcon,
+          {
+            class: 'file-action-icon',
+            role: 'button',
+            tabindex: 0,
+            'aria-label': label,
+            onClick: (e: Event) => {
+              e.stopPropagation();
+              handler();
+            },
+            onKeydown: (e: KeyboardEvent) => {
+              if (e.key !== 'Enter' && e.key !== ' ') return;
+              // 空格默认会滚动页面，自定义按钮需自行拦截
+              e.preventDefault();
+              e.stopPropagation();
+              handler();
+            },
+          },
+          { default: () => h(icon) },
+        ),
+    },
+  );
+
+/** 上传中的取消与删除共用回调，由父级作废在途请求 */
+const cancelUpload = () => {
+  props.onRemove?.(props.file);
+};
+
 /**
  * 文件操作按钮组件
  */
-const FileActions = () => {
-  return h('div', { class: 'file-actions' }, [
-    props.showPreview && props.status === 'success' && !props.disabled
-      ? h(
-          ElTooltip,
-          {
-            content: t('components.fileUpload.preview'),
-            placement: 'top-start',
-          },
-          {
-            default: () =>
-              h(
-                ElIcon,
-                {
-                  class: 'file-action-icon',
-                  onClick: (e: Event) => {
-                    e.stopPropagation();
-                    props.onPreview?.(props.file);
-                  },
-                },
-                { default: () => h(View) },
-              ),
-          },
-        )
+const FileActions = () =>
+  h('div', { class: 'file-actions' }, [
+    props.status === 'loading'
+      ? props.showRemove && !props.disabled
+        ? renderAction({
+            label: t('common.cancel'),
+            icon: Close,
+            handler: cancelUpload,
+          })
+        : null
       : null,
-    props.showDownload && props.status === 'success' && !props.disabled
-      ? h(
-          ElTooltip,
-          {
-            content: t('components.fileUpload.download'),
-            placement: 'top-start',
-          },
-          {
-            default: () =>
-              h(
-                ElIcon,
-                {
-                  class: 'file-action-icon',
-                  onClick: (e: Event) => {
-                    e.stopPropagation();
-                    props.onDownload?.(props.file);
-                  },
-                },
-                { default: () => h(Download) },
-              ),
-          },
-        )
+    // 预览与下载是读取，禁用上传控件不该顺手关掉它们
+    props.showPreview && props.status === 'success'
+      ? renderAction({
+          label: t('components.fileUpload.preview'),
+          icon: View,
+          handler: () => props.onPreview?.(props.file),
+        })
       : null,
-    props.showRemove && !props.disabled
-      ? h(
-          ElTooltip,
-          {
-            content: t('components.fileUpload.remove'),
-            placement: 'top-start',
-          },
-          {
-            default: () =>
-              h(
-                ElIcon,
-                {
-                  class: 'file-action-icon',
-                  onClick: (e: Event) => {
-                    e.stopPropagation();
-                    props.onRemove?.(props.file);
-                  },
-                },
-                { default: () => h(Delete) },
-              ),
-          },
-        )
+    props.showDownload && props.status === 'success'
+      ? renderAction({
+          label: t('components.fileUpload.download'),
+          icon: Download,
+          handler: () => props.onDownload?.(props.file),
+        })
+      : null,
+    props.status !== 'loading' && props.showRemove && !props.disabled
+      ? renderAction({
+          label: t('components.fileUpload.remove'),
+          icon: Delete,
+          handler: () => props.onRemove?.(props.file),
+        })
       : null,
   ]);
-};
+
+const progressAriaLabel = computed(() => {
+  const name = props.fileName || t('components.fileUpload.unknownFile');
+  return `${name} ${t('components.fileUpload.uploading')}`;
+});
 </script>
 
 <template>
@@ -154,7 +165,17 @@ const FileActions = () => {
         <div class="file-size">{{ progressText || '0' }}</div>
       </div>
     </div>
-    <div class="upload-progress-bar">
+
+    <component :is="FileActions" />
+
+    <div
+      class="upload-progress-bar"
+      role="progressbar"
+      :aria-label="progressAriaLabel"
+      :aria-valuemin="0"
+      :aria-valuemax="100"
+      :aria-valuenow="progress"
+    >
       <div
         class="upload-progress-fill"
         :style="{ width: `${progress}%` }"
@@ -332,6 +353,11 @@ const FileActions = () => {
     &:hover {
       color: var(--el-color-primary);
     }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
   }
 }
 
@@ -358,6 +384,19 @@ const FileActions = () => {
   display: flex;
   flex-direction: column;
   width: 100%;
+
+  // 取消按钮与文件名同行，进度条保持贴底
+  .file-info {
+    padding-right: 32px;
+  }
+
+  .file-actions {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    margin-left: 0;
+    transform: translateY(-50%);
+  }
 
   .file-name {
     height: 25px;

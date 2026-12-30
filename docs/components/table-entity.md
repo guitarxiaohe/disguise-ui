@@ -2,7 +2,7 @@
 
 基于 Element Plus `ElTableV2` 封装的虚拟化表格，支持选择、分页、树形、操作列和内置单元格。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_2-tableentity-选择、持久化与单元格)。§2 演示受控选择（`:selected-keys` + `setSelectedKeys()` / `getSelectedCount()`）、`storage-key` 持久化列设置、函数形态的 `cellProps` 与 `#nameCol` 列插槽；§3 是 `tree` + `v-model:expanded-row-keys` 的受控展开与同级拖拽排序、`tree-children-key`；§4 是 `permission-code` 实时收回权限码。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#table-entity)。§2 演示受控选择（`:selected-keys` + `setSelectedKeys()` / `getSelectedCount()`）、`storage-key` 持久化列设置、函数形态的 `cellProps` 与 `#nameCol` 列插槽；§3 是 `tree` + `v-model:expanded-row-keys` 的受控展开与同级拖拽排序、`tree-children-key`；§4 是 `permission-code` 实时收回权限码。
 
 <script setup>
 import Basic from './demos/table-entity-basic.vue'
@@ -202,6 +202,7 @@ setupDisguise({
 | `update:per_page`                                    | `size`                                    | 每页条数变化   |
 | `change`                                             | `TableEntityChangePayload`                | 分页或排序变化 |
 | `refresh`                                            | —                                         | 点击刷新       |
+| `error`                                              | `Error`                                   | 异步取数失败   |
 | `handle-action`                                      | `{ action, row }`                         | 点击行操作     |
 | `update:expandedRowKeys` / `expandedRowsChange`      | `keys`                                    | 展开行变化     |
 | `rowExpand`                                          | `{ expanded, rowData, rowIndex, rowKey }` | 单行展开变化   |

@@ -10,9 +10,6 @@ import {
   SCENARIO_PHOTO_B,
   SCENARIO_PHOTO_C,
 } from '../../.vitepress/scenario/data';
-import { setupScenarioRuntime } from '../../.vitepress/scenario/runtime';
-
-setupScenarioRuntime();
 
 const PHOTO_A = SCENARIO_PHOTO_A;
 const PHOTO_B = SCENARIO_PHOTO_B;

@@ -136,11 +136,16 @@ export function useTableSelection(
 
   // 外部设置已选主键并尽量绑定行对象
   function setSelectedKeys(keys: any[]) {
-    selectedKeySet.value = new Set(keys);
+    const next = new Set(keys);
+    selectedKeySet.value = next;
     const rk = rowKeyField();
+    // 先按新集合淘汰缓存行，否则外部收窄选中项时旧行仍会出现在选中结果里
+    for (const key of [...selectedRowsMap.value.keys()]) {
+      if (!next.has(key)) selectedRowsMap.value.delete(key);
+    }
     allRows.value.forEach((row) => {
       const key = row[rk];
-      if (selectedKeySet.value.has(key)) {
+      if (next.has(key)) {
         selectedRowsMap.value.set(key, row);
       }
     });

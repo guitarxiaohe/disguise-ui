@@ -21,6 +21,14 @@ export type AsyncSelectDataFetcher = (
   params: AsyncSelectFetchParams,
 ) => Promise<AsyncSelectFetchResult>;
 
+/**
+ * 已选值的批量详情查询。不传时组件复用 fetcher 的 selectedValues 协议，
+ * 宿主没有实现该协议时回显只能拿到裸 ID。
+ */
+export type AsyncSelectDetailFetcher = (
+  selectedValues: Array<number | string>,
+) => Promise<Record<string, any>[]>;
+
 /** ****************************** 选中值 ********************************/
 
 export type SelectVal = (number | string)[] | null | number | string;

@@ -22,4 +22,11 @@ if ! npx vue-tsc --noEmit; then
   exit 1
 fi
 
+echo "==> 单元测试..."
+if ! npm test --silent; then
+  echo ""
+  echo "测试未通过,请修复后重新提交。"
+  exit 1
+fi
+
 echo "==> 检查通过,允许提交。"

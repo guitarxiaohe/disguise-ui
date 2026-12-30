@@ -9,10 +9,7 @@ import {
   SCENARIO_PHOTO_A,
   SCENARIO_PHOTO_B,
 } from '../../.vitepress/scenario/data';
-import { setupScenarioRuntime } from '../../.vitepress/scenario/runtime';
 import { ScenarioWordCountTool } from './scenario-widgets';
-
-setupScenarioRuntime();
 
 const editorRef = ref<InstanceType<typeof RichTextEditor>>();
 const editable = ref(true);
@@ -56,6 +53,15 @@ const tools = [
   },
 ];
 
+function inspectEditor() {
+  const editor = editorRef.value?.editor;
+  if (!editor) {
+    ElMessage.warning('editor 实例尚未就绪');
+    return;
+  }
+  ElMessage.success(`editor 可用，正文 ${editor.getText().length} 字`);
+}
+
 function clearFormat() {
   editorRef.value?.clearFormat();
 }
@@ -74,12 +80,7 @@ function clearFormat() {
     <div class="scenario-rich-text__row">
       <ElSwitch v-model="editable" size="small" /> 可编辑
       <ElButton size="small" @click="clearFormat">clearFormat()</ElButton>
-      <ElButton
-        size="small"
-        @click="ElMessage.info(editorRef ? 'editor 实例已暴露' : '')"
-      >
-        ref.editor
-      </ElButton>
+      <ElButton size="small" @click="inspectEditor">ref.editor</ElButton>
       <ElButton size="small" @click="html = ''">清空内容</ElButton>
     </div>
 

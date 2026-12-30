@@ -2,7 +2,7 @@
 
 用一份纯数据的 schema 描述表单。组件负责渲染控件、生成校验规则、处理只读态与字段联动。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_6-schemaform-全部字段类型与联动)。一个可切换 `mode` / `columns` / `labelPosition` / `underline` 的演练场：17 种 `type` 加 `group`，`hidden` / `disabled` / `required` / `options` / `props` 的函数形态，跨字段与异步校验，`component` 覆盖内置控件（输入元、存分）与非标准 v-model 协议。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#schema-form)。一个可切换 `mode` / `columns` / `labelPosition` / `underline` 的演练场：17 种 `type` 加 `group`，`hidden` / `disabled` / `required` / `options` / `props` 的函数形态，跨字段与异步校验，`component` 覆盖内置控件（输入元、存分）与非标准 v-model 协议。
 
 <script setup>
 import Basic from './demos/schema-form-basic.vue'
@@ -42,24 +42,26 @@ import translateValidationSource from './demos/schema-form-translate-validation.
 
 与代码中的 `FieldType` 枚举一一对应（外加分组容器 `group`）：
 
-| type                | 渲染              | 说明                                                                  |
-| ------------------- | ----------------- | --------------------------------------------------------------------- |
-| `text`              | `ElInput`         | 带 clearable                                                          |
-| `textarea`          | `ElInput`         | 多行，默认 4 行                                                       |
-| `number`            | `ElInputNumber`   | 数字                                                                  |
-| `cascader`          | `ElCascader`      | 默认开启 `filterable`，其他属性通过 `props` 透传                      |
-| `select`            | `AsyncSelect`     | 本地选项下拉，支持搜索与弹窗选择；需要 `options` 或 `dictCode`        |
-| `radio`             | `ElRadioGroup`    | 需要 `options` 或 `dictCode`                                          |
-| `checkbox`          | `ElCheckboxGroup` | 同上，值为数组                                                        |
-| `switch`            | `ElSwitch`        | 开关                                                                  |
-| `date` / `datetime` | `ElDatePicker`    | 值格式 `YYYY-MM-DD` / `YYYY-MM-DD HH:mm:ss`                           |
-| `picture`           | `PictureUpload`   | 图片上传，配置走 `props`                                              |
-| `file` / `upload`   | `FileUpload`      | 附件上传，配置走 `props`                                              |
-| `async-select`      | `AsyncSelect`     | 需要 `apiOptions`，或 `optionSource: 'dict'` + `dictCode`             |
-| `rich-text`         | `RichTextEditor`  | 富文本，可叠加 `translateConfig` 多语言                               |
-| `slot`              | 自定义            | 插槽名等于 `prop`                                                     |
-| `component`         | 注册的自定义组件  | 需要 `component` 指定组件，可先用 `registerSchemaFormComponents` 注册 |
-| `group`             | 容器              | 一个 label 下并排多个控件                                             |
+| type                | 渲染               | 说明                                                                                |
+| ------------------- | ------------------ | ----------------------------------------------------------------------------------- |
+| `text`              | `ElInput`          | 带 clearable                                                                        |
+| `textarea`          | `ElInput`          | 多行，默认 4 行                                                                     |
+| `number`            | `ElInputNumber`    | 数字                                                                                |
+| `cascader`          | `ElCascader`       | 默认开启 `filterable`，其他属性通过 `props` 透传                                    |
+| `select`            | `AsyncSelect`      | 本地选项下拉，支持搜索与弹窗选择；需要 `options` 或 `dictCode`                      |
+| `radio`             | `ElRadioGroup`     | 需要 `options` 或 `dictCode`                                                        |
+| `checkbox`          | `ElCheckboxGroup`  | 同上，值为数组                                                                      |
+| `switch`            | `ElSwitch`         | 开关                                                                                |
+| `date` / `datetime` | `ElDatePicker`     | 值格式 `YYYY-MM-DD` / `YYYY-MM-DD HH:mm:ss`                                         |
+| `picture`           | `PictureUpload`    | 图片上传，配置走 `props`                                                            |
+| `file` / `upload`   | `FileUpload`       | 附件上传，配置走 `props`                                                            |
+| `async-select`      | `AsyncSelect`      | 需要 `apiOptions`，或 `optionSource: 'dict'` + `dictCode`                           |
+| `rich-text`         | `RichTextEditor`   | 富文本，可叠加 `translateConfig` 多语言                                             |
+| `slot`              | 自定义             | 插槽名等于 `prop`                                                                   |
+| `component`         | 注册的自定义组件   | 需要 `component` 指定组件，可先用 `registerSchemaFormComponents` 注册               |
+| `array`             | `EditableSubTable` | 明细行表格，需要 `columns`，行初值走 `defaultRow`，行数约束走 `minRows` / `maxRows` |
+| `group`             | 容器               | 一个 label 下并排多个控件                                                           |
+| `listExpand`        | 只读文本           | 表格列专用类型（折叠展示列表），表单侧没有对应控件，走兜底分支渲染                  |
 
 未内置的类型（日期区间、纯时间、密码框等）暂时用 `slot` 接。
 
@@ -78,23 +80,39 @@ import translateValidationSource from './demos/schema-form-translate-validation.
 
 ## Props
 
-| 名称            | 类型                            | 默认值     | 说明                      |
-| --------------- | ------------------------------- | ---------- | ------------------------- |
-| `modelValue`    | `Record<string, any>`           | `{}`       | 表单值，用 `v-model` 绑定 |
-| `schema`        | `SchemaFormItem[]`              | `[]`       | 字段元数据                |
-| `mode`          | `'create' \| 'edit' \| 'view'`  | `'create'` | 影响显隐与只读            |
-| `columns`       | `number`                        | `1`        | 栅格列数                  |
-| `underline`     | `boolean`                       | `false`    | 输入控件是否只显示下边框  |
-| `labelAlign`    | `'center' \| 'left' \| 'right'` | —          | 标签文字对齐              |
-| `itemGap`       | `number \| string`              | `30`       | 表单项纵向间距            |
-| `groupGap`      | `number \| string`              | `0`        | 分组额外上下间距          |
-| `labelGap`      | `number \| string`              | `20`       | 标签与控件间距            |
-| `labelWidth`    | `number \| string`              | `'auto'`   | 标签宽度                  |
-| `labelPosition` | `'left' \| 'right' \| 'top'`    | `'top'`    | 标签位置                  |
-| `disabled`      | `boolean`                       | `false`    | 整体禁用                  |
-| `loading`       | `boolean`                       | `false`    | 加载遮罩                  |
+| 名称                   | 类型                            | 默认值     | 说明                                                                        |
+| ---------------------- | ------------------------------- | ---------- | --------------------------------------------------------------------------- |
+| `modelValue`           | `Record<string, any>`           | `{}`       | 表单值，用 `v-model` 绑定                                                   |
+| `schema`               | `SchemaFormItem[]`              | `[]`       | 字段元数据                                                                  |
+| `mode`                 | `'create' \| 'edit' \| 'view'`  | `'create'` | 影响字段显隐；`view` 把每个字段按只读呈现                                   |
+| `ignoreModeVisibility` | `boolean`                       | `false`    | 忽略 `hideOnCreate` / `hideOnEdit`，只认 `hidden`；查询区复用表单引擎时开启 |
+| `columns`              | `number`                        | `1`        | 栅格列数                                                                    |
+| `underline`            | `boolean`                       | `false`    | 输入控件是否只显示下边框                                                    |
+| `labelAlign`           | `'center' \| 'left' \| 'right'` | —          | 标签文字对齐                                                                |
+| `itemGap`              | `number \| string`              | `30`       | 表单项纵向间距                                                              |
+| `groupGap`             | `number \| string`              | `0`        | 分组额外上下间距                                                            |
+| `labelGap`             | `number \| string`              | `20`       | 标签与控件间距                                                              |
+| `labelWidth`           | `number \| string`              | `'auto'`   | 标签宽度                                                                    |
+| `labelPosition`        | `'left' \| 'right' \| 'top'`    | `'top'`    | 标签位置                                                                    |
+| `disabled`             | `boolean`                       | `false`    | 整体禁用                                                                    |
+| `loading`              | `boolean`                       | `false`    | 加载遮罩                                                                    |
 
-查看态只要传 `mode="view"`，schema 不用改。
+做详情页只要传 `mode="view"`，schema 不用改：查看态不再渲染 `ElForm` / `ElFormItem`，而是渲染成分区卡片 + 「标签 104px / 值自适应」的描述列表。每个字段都按只读呈现——文本、字典标签、图集缩略图、附件行、明细表格，不出现禁用控件，必填星号与校验同时收起。`mode="view"` 等价于给所有字段配了 `readonly: true`，区别只在复制按钮：字段自己声明 `readonly` 才默认带复制，整表查看态默认不带，`copyable` 可显式覆盖。空值统一显示 `—`。
+
+查看态的密度由容器宽度决定，`columns` / `span` 不参与排版。断点写在 `.schema-form-detail` 的容器查询上（`container-type: inline-size`），放进抽屉、对话框还是页面都按实际宽度切换：
+
+| 容器宽度    | 描述列表列数 | 列间距 | 附件栅格列数 |
+| ----------- | ------------ | ------ | ------------ |
+| < 672px     | 1            | 40px   | 1            |
+| 672–1111px  | 2            | 40px   | 2            |
+| 1112–1511px | 2            | 48px   | 3            |
+| ≥ 1512px    | 3            | 56px   | 4            |
+
+尺度不随宽度变：标签列 104px、图集缩略图 64px、附件行高 34px、多语言展开后的语言列 96px；展开抽屉是加列，不是把每行拉长。`picture`、`file`、`upload`、`array`、`rich-text` 一律整行，富文本限宽 720px。
+
+标签、取值、文件名、标题与面包屑都走省略号截断（多行字段按 3 行），只有真正被截断时才挂 Tooltip 展示全文；宽度变化（抽屉展开、字体加载）会重新测量，首次 hover 的判断就是准的。多语言字段默认只铺当前界面语言一条，其余收进 `已译数/总数 已译` 计数胶囊，点击就地展开成语言列表，缺译写 `未翻译`。
+
+只读文本给的是可读数而不是原始值：开关出「是 / 否」，`select`、`radio`、`checkbox`、`async-select` 取选项名，级联按 `emitPath` 与 `multiple` 的三种取值形态拼成 `北美 / 美国` 这样的路径，字典字段渲染成 `DictTag`。`apiOptions.entityKey` 的实体字段因为没有渲染下拉可借回显补全，只读时会按当前值带 `selectedValues` 补拉一次名称（宿主实体需支持该协议）；补不到名称时留着裸值，方便定位而不是显示空白。
 
 `picture` 字段支持在 `props` 中配置 `crop` 与 `dimensions`，实现用户裁剪后再校验最终尺寸：
 
@@ -148,10 +166,10 @@ import translateValidationSource from './demos/schema-form-translate-validation.
 | `component`                   | `Component \| string \| config`               | —               | 覆盖内置控件，或配合 `type: 'component'` 使用注册组件；字符串为 `registerSchemaFormComponents` 的注册名                                       |
 | `defaultValue`                | `any`                                         | —               | 仅在字段 key 不存在时填充的默认值；用户主动清空后不会回填                                                                                     |
 | `disabled`                    | `boolean \| (context) => boolean`             | `false`         | 是否禁用                                                                                                                                      |
-| `hidden`                      | `boolean \| (context) => boolean`             | `false`         | 是否隐藏；隐藏字段不会出现在 `getValues()` 中                                                                                                 |
+| `hidden`                      | `boolean \| (context) => boolean`             | `false`         | 是否隐藏；隐藏的字段只有被用户改动过才会出现在 `getValues()` 里                                                                               |
 | `hideOnCreate` / `hideOnEdit` | `boolean`                                     | `false`         | 在对应模式隐藏，等价于判断 `ctx.mode`                                                                                                         |
-| `readonly`                    | `boolean`                                     | `false`         | 是否以纯文本呈现；`mode="view"` 时整表只读                                                                                                    |
-| `copyable`                    | `boolean`                                     | 跟随 `readonly` | 只读态是否显示复制按钮                                                                                                                        |
+| `readonly`                    | `boolean`                                     | `false`         | 该字段以纯文本呈现；`mode="view"` 已让所有字段走这条路径，这里声明可在编辑态也只显示文本                                                      |
+| `copyable`                    | `boolean`                                     | 跟随 `readonly` | `readonly` 字段是否显示复制按钮                                                                                                               |
 | `required`                    | `boolean \| (context) => boolean`             | `false`         | 是否必填，自动生成规则并与 `rules` 合并；多语言字段逐语言校验                                                                                 |
 | `rules`                       | `FormItemRule[]`                              | `[]`            | Element Plus 校验规则；`validator` 的第四个参数为整表值，多语言字段的 `value` 为对应语言的值                                                  |
 | `placeholder`                 | `string`                                      | 自动生成        | 占位文字；选择类用「请选择 xxx」，输入类用「请输入 xxx」                                                                                      |
@@ -207,12 +225,14 @@ import translateValidationSource from './demos/schema-form-translate-validation.
 
 ## 暴露方法
 
-| 名称              | 说明                                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------------------- |
-| `validate()`      | 校验并返回 `Promise<boolean>`，失败时滚动到首个错误字段；多语言字段同时切换到第一个校验失败的语言 |
-| `clearValidate()` | 清除校验状态，多语言字段的逐语言错误标记一并清除                                                  |
-| `resetFields()`   | 重置字段，多语言字段的逐语言错误标记一并清除                                                      |
-| `getValues()`     | 获取当前可见字段值，自动排除隐藏字段                                                              |
+实例方法的类型是 `SchemaFormExpose`，已从包入口导出，宿主给 `ref` 标注后可以获得方法签名的自动补全。
+
+| 名称              | 说明                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `validate()`      | 校验并返回 `Promise<boolean>`，失败时滚动到首个错误字段；多语言字段同时切换到第一个校验失败的语言                |
+| `clearValidate()` | 清除校验状态，多语言字段的逐语言错误标记一并清除                                                                 |
+| `resetFields()`   | 复位到组件自管的初值快照，并清空逐语言错误标记；初值只在宿主设入新数据时重采，抽屉复用编辑第二行时不会回到第一行 |
+| `getValues()`     | 取提交用的值：可见字段取当前值，被联动隐藏的字段仅在用户改动过时才带上，`defaultValues` 里的非 schema 键原样保留 |
 
 ## 富文本自定义工具
 

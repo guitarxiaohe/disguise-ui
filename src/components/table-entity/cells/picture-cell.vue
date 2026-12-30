@@ -42,7 +42,7 @@ const imageListAttrs = computed(() => ({
 </script>
 
 <template>
-  <div class="picture-cell flex">
+  <div class="picture-cell">
     <template v-if="displayUrls.length > 0">
       <ImagesView v-bind="imageListAttrs" :images="displayUrls" />
     </template>
@@ -52,6 +52,7 @@ const imageListAttrs = computed(() => ({
 
 <style scoped lang="scss">
 .picture-cell {
+  display: flex;
   height: 100%;
 }
 

@@ -92,7 +92,7 @@ export interface ImportDialogUrlConfig {
   api?: string;
   /** 模板下载接口 */
   templateUrl?: string;
-  /** 模板下载请求方法，默认 GET */
+  /** 模板下载请求方法，默认 POST */
   templateMethod?: 'GET' | 'POST';
 }
 
@@ -103,12 +103,19 @@ export interface ImportDialogProps {
   api?: string;
   /** 下载导入模板接口，传入后组件内部负责下载文件 */
   templateUrl?: string;
-  /** 下载导入模板请求方法，默认 GET */
+  /** 下载导入模板请求方法，默认 POST */
   templateMethod?: 'GET' | 'POST';
   title?: string;
+  /** 初始导入方式；提交时始终使用该值 */
   defaultMode?: ImportDialogMode;
+  /**
+   * 导入方式选项。当前版本未渲染模式选择器，提交的 mode 恒为 defaultMode，
+   * 传入不会生效，仅保留给后续的多模式 UI。
+   */
   modes?: ImportDialogModeOption[];
+  /** 允许的文件类型，支持 `.xlsx`、`xlsx`、`image/*` 等写法 */
   accept?: string[];
+  /** 单文件大小上限，单位 MB */
   maxSize?: number;
   maxPreviewCount?: number;
   tips?: string[];
@@ -125,6 +132,7 @@ export interface ImportDialogProps {
   ) => Promise<ImportDialogSubmitResult>;
   resetOnClose?: boolean;
 
+  /** 模板下载文件名，未传时使用多语言文案 components.importDialog.templateFileName */
   templateName?: string;
   /** ElUpload 透传属性，同名属性以后者为准 */
   uploadProps?: Partial<UploadProps>;

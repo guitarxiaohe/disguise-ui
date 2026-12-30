@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { AttachmentData } from '@/components/file-upload/file-upload.type';
 import type { AsyncSelectFetchParams } from '@/components/async-select/async-select.type';
-import type { FormItemInstance } from 'element-plus';
+import type { FormItemInstance, FormItemRule } from 'element-plus';
 import type { TranslateErrors } from './translate-validation';
 
 import type { FieldContext, ResolvedField } from './schema-form.type';
 
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 
+import { getLocale } from '@/runtime/context';
 import { $t as t } from '@/runtime/i18n';
 import { formatDate, formatDateTime } from '@/runtime/utils';
 
@@ -26,20 +27,29 @@ import {
   ElSwitch,
 } from 'element-plus';
 
-import FileCell from '../table-entity/cells/file-cell.vue';
-import PictureCell from '../table-entity/cells/picture-cell.vue';
+import DetailFiles from './detail-files.vue';
+import DetailPicture from './detail-picture.vue';
+import DetailRichText from './detail-rich-text.vue';
+import EllipsisText from './ellipsis-text.vue';
 import ReadonlyText from './readonly-text.vue';
 import { resolveSchemaFormComponent } from './schema-form-registry';
 import {
+  evalCondition,
+  isDetailStacked,
   queryLocalOptions,
+  resolveCascaderLabels,
+  resolveDetailLines,
   resolvePlaceholder,
   resolveRules,
+  type CascaderOptionNode,
 } from './schema-form.util';
 import TranslateField from './translate-field.vue';
 import { resolveTranslateRules } from './translate-validation';
 import { useFieldOptions } from './use-field-options';
 
 const props = defineProps<{
+  /** 详情态：标签与值排成描述列表的一行，不再套 ElFormItem 的 label 机器 */
+  detail?: boolean;
   disabled?: boolean;
   field: ResolvedField;
   context?: FieldContext;
@@ -50,6 +60,8 @@ const props = defineProps<{
   readonly?: boolean;
 }>();
 const emit = defineEmits<{
+  /** 实体下拉选中整行时把记录带上去，明细行据此回填其它列 */
+  change: [value: any, records?: any[]];
   'update:modelValue': [value: any];
 }>();
 const AsyncSelect = defineAsyncComponent(
@@ -60,6 +72,9 @@ const FileUpload = defineAsyncComponent(
 );
 const PictureUpload = defineAsyncComponent(
   () => import('@/components/picture-upload'),
+);
+const EditableSubTable = defineAsyncComponent(
+  () => import('@/components/editable-sub-table/index.vue'),
 );
 const RichTextEditor = defineAsyncComponent(
   () => import('@/components/rich-text-editor/index.vue'),
@@ -80,20 +95,62 @@ const resolvedProps = computed(() => {
 });
 
 const formItemRef = ref<FormItemInstance>();
-const translateRef = ref<InstanceType<typeof TranslateField>>();
+/**
+ * TranslateField 反向依赖 RichTextEditor，SFC 实例类型在这里推不出 props/expose，
+ * 只声明真正要用到的句柄，避免整条链路退化成 any。
+ */
+const translateRef = ref<{ activateFirstError: () => void } | null>(null);
 const translateErrors = ref<TranslateErrors>({});
+/** 规则数组按身份缓存后，包装过的校验器只能读这份实时上下文才拿得到整表最新值 */
+const liveContext: FieldContext = { mode: 'create', values: {} };
+let translateRules: null | {
+  field: ResolvedField;
+  hostRules: FormItemRule[] | undefined;
+  mode: FieldContext['mode'];
+  required: boolean;
+  rules: FormItemRule[];
+} = null;
+
+function reportTranslateErrors(errors: TranslateErrors) {
+  // 校验状态已清空时不回填，迟到的异步结果不该把红字画回来
+  if (formItemRef.value?.validateState === '') return;
+  translateErrors.value = errors;
+}
+
 const rules = computed(() => {
   const currentContext = context.value;
-  return isTranslatedField.value
-    ? resolveTranslateRules(props.field, currentContext, (errors) => {
-        if (
-          context.value.values === currentContext.values &&
-          formItemRef.value?.validateState !== ''
-        ) {
-          translateErrors.value = errors;
-        }
-      })
-    : resolveRules(props.field, currentContext);
+  if (!isTranslatedField.value) {
+    translateRules = null;
+    return resolveRules(props.field, currentContext);
+  }
+
+  const required = evalCondition(props.field.required, currentContext);
+  liveContext.mode = currentContext.mode;
+  liveContext.values = currentContext.values;
+  const cached = translateRules;
+  if (
+    cached &&
+    cached.field === props.field &&
+    cached.hostRules === props.field.rules &&
+    cached.mode === liveContext.mode &&
+    cached.required === required
+  ) {
+    return cached.rules;
+  }
+
+  const resolved = resolveTranslateRules(
+    props.field,
+    liveContext,
+    reportTranslateErrors,
+  );
+  translateRules = {
+    field: props.field,
+    hostRules: props.field.rules,
+    mode: liveContext.mode,
+    required,
+    rules: resolved,
+  };
+  return resolved;
 });
 watch(
   () => formItemRef.value?.validateState,
@@ -105,11 +162,41 @@ defineExpose({
   activateFirstError: () => translateRef.value?.activateFirstError(),
 });
 const placeholder = computed(() => resolvePlaceholder(props.field));
+/** 校验态由 ElFormItem 持有，这里只把它转给读屏软件，不另存一份 */
+const ariaInvalid = computed(
+  () => formItemRef.value?.validateState === 'error',
+);
+/** 顿号只在中文排版成立，其他语言用逗号 + 空格 */
+const valueSeparator = computed(() =>
+  getLocale().value.toLowerCase().startsWith('zh') ? '、' : ', ',
+);
 const copyable = computed(() => props.field.copyable ?? !!props.field.readonly);
 const isTranslatedField = computed(
   () =>
     !!props.field.translateConfig &&
     ['rich-text', 'text', 'textarea'].includes(props.field.type),
+);
+
+const detailStacked = computed(
+  () => !!props.detail && isDetailStacked(props.field),
+);
+const detailLines = computed(() =>
+  resolveDetailLines(props.field, props.modelValue),
+);
+/**
+ * 详情态用普通 div 当容器：ElFormItem 的标签宽度是整表共享的对齐池，
+ * 描述列表要的是每行同一起点，交给栅格算而不是让 EP 去量每个标签。
+ */
+const wrapperProps = computed<Record<string, any>>(() =>
+  props.detail
+    ? {}
+    : {
+        label: props.hideLabel ? undefined : props.field.label,
+        labelWidth: props.hideLabel ? '0' : undefined,
+        prop: props.field.prop,
+        rules: rules.value,
+        showMessage: !isTranslatedField.value,
+      },
 );
 
 function normalizeOptionValue(value: unknown) {
@@ -122,7 +209,10 @@ function getOptionLabel(value: unknown) {
   const option = options.value.find(
     (item) => normalizeOptionValue(item.value) === normalizedValue,
   );
-  return option?.label ?? String(value ?? '');
+  if (option) return option.label;
+
+  // 实体字段走详情态时不渲染控件，候选永远为空，只能取回显补到的名称。
+  return echoLabels.value[normalizedValue] ?? String(value ?? '');
 }
 
 const readonlyValue = computed(() => {
@@ -143,6 +233,14 @@ const readonlyValue = computed(() => {
     }
   }
 
+  if (type === 'cascader') {
+    const labels = resolveCascaderLabels(
+      options.value as CascaderOptionNode[],
+      value,
+    );
+    if (labels.length > 0) return labels.join(valueSeparator.value);
+  }
+
   if (
     type === 'select' ||
     type === 'async-select' ||
@@ -150,7 +248,9 @@ const readonlyValue = computed(() => {
     type === 'checkbox'
   ) {
     if (Array.isArray(value)) {
-      return value.map((item) => getOptionLabel(item)).join('、');
+      return value
+        .map((item) => getOptionLabel(item))
+        .join(valueSeparator.value);
     }
     if (value !== null && value !== undefined && value !== '') {
       return getOptionLabel(value);
@@ -217,10 +317,6 @@ const readonlyAttachments = computed<AttachmentData[]>(() => {
     })
     .filter((item): item is AttachmentData => !!item);
 });
-const readonlyPreviewCount = computed(
-  () =>
-    resolvedProps.value?.maxPreviewCount ?? resolvedProps.value?.maxCount ?? 3,
-);
 const customComponent = computed(() =>
   resolveSchemaFormComponent(props.field.component),
 );
@@ -270,7 +366,70 @@ const apiParams = computed(() => {
   const params = apiOptions.value?.params;
   return typeof params === 'function' ? params(context.value) : params;
 });
-const apiParamsKey = computed(() => JSON.stringify(apiParams.value ?? {}));
+const apiParamsKey = computed(
+  () =>
+    `${apiOptions.value?.entityKey ?? ''}|${JSON.stringify(apiParams.value ?? {})}`,
+);
+
+/** 详情态不渲染控件，拿不到 async-select 的回显补全，实体字段要自己按当前值取一次名称 */
+const echoValues = computed(() => {
+  if (!props.readonly || !entity.value) return [];
+  const values = Array.isArray(props.modelValue)
+    ? props.modelValue
+    : [props.modelValue];
+
+  return values.filter(
+    (value) => value !== null && value !== undefined && value !== '',
+  );
+});
+const echoSignature = computed(() =>
+  echoValues.value.map((value) => String(value)).join('|'),
+);
+const echoLabels = ref<Record<string, string>>({});
+let echoGeneration = 0;
+
+watch(
+  echoSignature,
+  async (signature) => {
+    const generation = ++echoGeneration;
+    if (!signature) {
+      echoLabels.value = {};
+      return;
+    }
+
+    const definition = entity.value;
+    const api = apiOptions.value;
+    if (!definition || !api) return;
+
+    const selectedValues = echoValues.value;
+    try {
+      const result = await definition.fetch({
+        page: 1,
+        // 接口按 selectedValues 过滤，首页就该把已选值全部带回来。
+        per_page: Math.max(selectedValues.length, 1),
+        params: apiParams.value ?? {},
+        selectedValues,
+      });
+      // 换行复用同一个表单项时，迟到的结果不该盖掉新记录的名称。
+      if (generation !== echoGeneration) return;
+
+      const valueKey = api.valueKey ?? definition.valueKey;
+      const labelKey = api.labelKey ?? definition.labelKey;
+      const next: Record<string, string> = { ...echoLabels.value };
+      for (const row of result.items) {
+        const key = String(row?.[valueKey] ?? '');
+        const label = row?.[labelKey];
+        if (key && label !== null && label !== undefined && label !== '') {
+          next[key] = String(label);
+        }
+      }
+      echoLabels.value = next;
+    } catch {
+      // 取数失败留着裸值：显示不出名称还能靠 code 定位，整行空白无从下手。
+    }
+  },
+  { immediate: true },
+);
 
 const asyncSelectProps = computed(() => {
   const definition = entity.value;
@@ -315,16 +474,21 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
 </script>
 
 <template>
-  <ElFormItem
+  <component
+    :is="detail ? 'div' : ElFormItem"
     ref="formItemRef"
     class="schema-form-item"
-    :class="{ 'schema-form-item--bare': hideLabel }"
-    :label="hideLabel ? undefined : field.label"
-    :label-width="hideLabel ? '0' : undefined"
-    :prop="field.prop"
-    :rules="rules"
-    :show-message="!isTranslatedField"
+    :class="{
+      'schema-form-item--bare': hideLabel,
+      'schema-form-item--detail': detail,
+      'schema-form-item--stack': detailStacked,
+    }"
+    v-bind="wrapperProps"
   >
+    <span v-if="detail && !hideLabel" class="schema-form-item__label">
+      <EllipsisText :text="field.label" />
+    </span>
+
     <TranslateField
       v-if="isTranslatedField"
       ref="translateRef"
@@ -338,14 +502,14 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       :model-value="modelValue"
       :placeholder="placeholder"
       :readonly="readonly"
+      :copyable="copyable"
       @update:model-value="update"
     />
 
-    <RichTextEditor
+    <DetailRichText
       v-else-if="readonly && field.type === 'rich-text'"
+      :max-height="resolvedProps?.maxHeight"
       :model-value="modelValue"
-      :placeholder="placeholder"
-      v-bind="richTextProps"
     />
 
     <span
@@ -360,22 +524,37 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       />
     </span>
 
-    <PictureCell
+    <DetailPicture
       v-else-if="readonly && field.type === 'picture'"
+      :max-visible="resolvedProps?.maxPreviewCount"
       :urls="readonlyPictureUrls"
-      :max-preview-count="readonlyPreviewCount"
     />
 
-    <FileCell
+    <DetailFiles
       v-else-if="readonly && (field.type === 'file' || field.type === 'upload')"
       :attachments="readonlyAttachments"
-      :max-preview-count="readonlyPreviewCount"
+    />
+
+    <!-- 明细行表格自带只读态，单元格仍要渲染字典与实体标签 -->
+    <EditableSubTable
+      v-else-if="field.type === 'array'"
+      :columns="field.columns ?? []"
+      :context="context"
+      :default-row="field.defaultRow"
+      :disabled="disabled"
+      :max-rows="field.maxRows"
+      :model-value="Array.isArray(modelValue) ? modelValue : []"
+      :prop="field.prop"
+      :readonly="readonly"
+      v-bind="resolvedProps"
+      @update:model-value="update"
     />
 
     <ReadonlyText
       v-else-if="readonly"
       :value="readonlyValue"
       :copyable="copyable"
+      :lines="detailLines"
     />
 
     <component
@@ -385,13 +564,14 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       v-on="customComponentListeners"
     />
 
-    <!-- 上传字段的只读态由组件自身呈现，保留文件名、预览与下载 -->
+    <!-- file 与 upload 是同一个控件，只在字段语义上区分；
+         只读呈现已在上面的 readonly 分支收口，走到这里 readonly 必为 false -->
     <FileUpload
-      v-else-if="field.type === 'upload'"
+      v-else-if="field.type === 'file' || field.type === 'upload'"
       :model-value="modelValue"
       :placeholder="field.placeholder"
-      :disabled="disabled || readonly"
-      :show-remove="!readonly"
+      :disabled="disabled"
+      :show-remove="!disabled"
       v-bind="resolvedProps"
       @update:model-value="update"
     />
@@ -399,18 +579,8 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
     <PictureUpload
       v-else-if="field.type === 'picture'"
       :model-value="modelValue"
-      :disabled="disabled || readonly"
-      :show-remove="!readonly"
-      v-bind="resolvedProps"
-      @update:model-value="update"
-    />
-
-    <FileUpload
-      v-else-if="field.type === 'file'"
-      :model-value="modelValue"
-      :placeholder="field.placeholder"
-      :disabled="disabled || readonly"
-      :show-remove="!readonly"
+      :disabled="disabled"
+      :show-remove="!disabled"
       v-bind="resolvedProps"
       @update:model-value="update"
     />
@@ -428,6 +598,7 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       :model-value="modelValue"
       :placeholder="placeholder"
       :disabled="disabled"
+      :aria-invalid="ariaInvalid"
       clearable
       v-bind="resolvedProps"
       @update:model-value="update"
@@ -440,6 +611,7 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       :model-value="modelValue"
       :placeholder="placeholder"
       :disabled="disabled"
+      :aria-invalid="ariaInvalid"
       v-bind="resolvedProps"
       @update:model-value="update"
     />
@@ -457,6 +629,7 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       :model-value="modelValue"
       :placeholder="placeholder"
       :disabled="disabled"
+      :aria-invalid="ariaInvalid"
       v-bind="resolvedProps"
       @update:model-value="update"
     />
@@ -466,6 +639,7 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       :model-value="modelValue"
       :placeholder="placeholder"
       :disabled="disabled"
+      :aria-invalid="ariaInvalid"
       filterable
       v-bind="resolvedProps"
       @update:model-value="update"
@@ -476,6 +650,7 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       :model-value="modelValue"
       :placeholder="placeholder"
       :disabled="disabled"
+      :aria-invalid="ariaInvalid"
       :fetcher="fetchStaticOptions"
       :options="options"
       label-key="label"
@@ -549,13 +724,24 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
       :fetcher="entity ? fetchEntity : undefined"
       :options="entity ? undefined : options"
       v-bind="{ ...asyncSelectProps, ...resolvedProps }"
+      @change="
+        (_value: any, records?: any[]) => emit('change', _value, records)
+      "
       @update:model-value="update"
     />
 
-    <ReadonlyText v-else :value="modelValue" />
+    <ReadonlyText
+      v-else
+      :copyable="copyable"
+      :lines="detailLines"
+      :value="modelValue"
+    />
 
-    <div v-if="field.tip" class="schema-form-item__tip">{{ field.tip }}</div>
-  </ElFormItem>
+    <!-- 说明文字与必填星号属于编辑噪声，详情态一概不出现 -->
+    <div v-if="field.tip && !detail" class="schema-form-item__tip">
+      {{ field.tip }}
+    </div>
+  </component>
 </template>
 
 <style scoped lang="scss">
@@ -582,6 +768,39 @@ function fetchStaticOptions(params: AsyncSelectFetchParams) {
   :deep(.el-form-item__label) {
     display: none;
   }
+}
+
+/* 详情行：标签列宽由外层描述列表统一给，值列吃掉剩余宽度 */
+.schema-form-item--detail {
+  --schema-form-readonly-height: 22px;
+
+  display: grid;
+  grid-template-columns: var(--schema-form-detail-label-width, 104px) minmax(
+      0,
+      1fr
+    );
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.schema-form-item--stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* 明细表单元格没有标签列，套详情栅格会被压进 104px 标签轨，退回单列铺满 */
+.schema-form-item--detail.schema-form-item--bare {
+  display: block;
+  gap: 0;
+}
+
+.schema-form-item__label {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--el-text-color-secondary);
 }
 
 .schema-form-item__tip {

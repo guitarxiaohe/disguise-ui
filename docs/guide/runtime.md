@@ -17,7 +17,7 @@
 | `uploadFile`             | `(file, options?) => Promise<{ url, cache_url? }>` | 图片和附件上传                                                                                   |
 | `imageBaseUrl`           | `string`                                           | 相对图片路径要拼接的域名                                                                         |
 | `hasAccess`              | `(codes: string[]) => boolean`                     | 返回 `false` 时隐藏对应权限按钮。不传时全部显示                                                  |
-| `getAccessToken`         | `() => string`                                     | 导出请求附带的 token                                                                             |
+| `getAccessToken`         | `() => string`                                     | 导出请求的 token，只写进 `Authorization: Bearer …` 请求头，不进请求体也不写日志                  |
 | `cardShadow`             | `'always' \| 'hover' \| 'never'`                   | `BaseCard` 阴影                                                                                  |
 | `storageKey`             | `MaybeRefOrGetter<string>`                         | 表格本地持久化的全局存储前缀；按页面路径和列标识自动隔离，空字符串关闭全局持久化                 |
 | `paginationConfig`       | `PaginationConfig`                                 | 表格分页配置；支持 `pageSizes`、`pageNumField`、`pageSizeField` 等                               |
@@ -234,5 +234,9 @@ registerEntity({
 ```
 
 远程实体应直接透传 `page` / `per_page`，并返回当前页数据和总数；不要先请求全量数据再在前端过滤和切片。
+
+只有纯本地数据才用 `paginateLocally(rows, params, searchKeys)`：先按 `keyword` 在 `searchKeys` 上忽略大小写地模糊匹配，再按 `params` 逐键收窄，最后按 `page` / `per_page` 切片并返回 `total`。收窄时目标值与行值都会拆成候选集合（数组展开、逗号分隔串拆分、去空格转小写），行值命中任一目标值即保留，因此多选筛选传数组、行值是标签数组都能匹配；目标值为 `undefined`、`null` 或空串时该键不参与收窄。
+
+同键再次 `registerEntity` 会整体替换旧定义；`unregisterEntity(key)` 注销单个实体并返回是否命中，`clearEntities()` 清空整张注册表，两者都已从包入口导出，供热更新复位和测试收尾使用。
 
 这份文档站就是按上面的方式注入了一套本地 mock：字典、部门和上传都走内存数据，所以示例可以离线交互。

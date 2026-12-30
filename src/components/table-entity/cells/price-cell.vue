@@ -33,17 +33,22 @@ const formatPrice = (val: string | number) => {
 
 <template>
   <div class="price-cell">
-    <span class="text-[red]" :style="props.style">
+    <span class="price-cell__current" :style="props.style">
       {{ formatPrice(price) }}
     </span>
-    <span
-      v-if="oldPrice"
-      class="ml-1 line-through"
-      :style="props.oldPriceStyle"
-    >
+    <span v-if="oldPrice" class="price-cell__old" :style="props.oldPriceStyle">
       {{ formatPrice(oldPrice) }}
     </span>
   </div>
 </template>
 
-<style scoped lang="scss"></style>
+<style scoped lang="scss">
+.price-cell__current {
+  color: red;
+}
+
+.price-cell__old {
+  margin-left: 4px;
+  text-decoration: line-through;
+}
+</style>

@@ -189,6 +189,30 @@ const { data: queryData, isFetching: loading } = useQuery({
 const tableData = computed(() => queryData.value?.items ?? []);
 const total = computed(() => queryData.value?.total ?? 0);
 
+// 弹窗宽度走 width 属性，不再依赖 Tailwind 的 w-[...] 任意值写法
+const dialogStyleWidth = computed(() =>
+  typeof props.dialogWidth === 'number'
+    ? `${props.dialogWidth}px`
+    : String(props.dialogWidth ?? '').trim() || '960px',
+);
+
+let lastSelectedRows: Record<string, any>[] = [];
+
+/**
+ * 已出现过的行按 rowKey 缓存。
+ * 翻页后 selection-change 只带当前页的行，确认时需按 keys 还原完整集合。
+ */
+const selectedRowCache = new Map<any, Record<string, any>>();
+
+function cacheRows(rows: Record<string, any>[]) {
+  rows.forEach((row) => {
+    const key = row?.[props.rowKey];
+    if (key !== undefined && key !== null) selectedRowCache.set(key, row);
+  });
+}
+
+watch(tableData, (rows) => cacheRows(rows), { immediate: true });
+
 // 打开弹窗时初始化
 watch(
   () => props.visible,
@@ -208,6 +232,7 @@ watch(
     page.value = 1;
     pageSize.value = props.perPage;
     lastSelectedRows = [];
+    selectedRowCache.clear();
     modalApi.open();
   },
   { immediate: true },
@@ -235,14 +260,13 @@ function onPageSizeChange(size: number) {
 
 const selectedCount = computed(() => selectedKeys.value.length);
 
-let lastSelectedRows: Record<string, any>[] = [];
-
 function onSelectionKeysUpdate(keys: any[]) {
   selectedKeys.value = keys;
 }
 
 function onSelectionChange(rows: Record<string, any>[]) {
   lastSelectedRows = rows;
+  cacheRows(rows);
 }
 
 function cancel() {
@@ -250,13 +274,23 @@ function cancel() {
 }
 
 function confirm() {
-  const rows =
-    lastSelectedRows.length > 0
-      ? lastSelectedRows
-      : (tableRef.value?.getSelectedRows() ?? []);
-  const keys = props.multiple
+  const keyList = Array.isArray(selectedKeys.value)
     ? [...selectedKeys.value]
-    : (selectedKeys.value[0] ?? null);
+    : [selectedKeys.value];
+  const cachedRows = keyList
+    .map((key) => selectedRowCache.get(key))
+    .filter((row): row is Record<string, any> => Boolean(row));
+  // 行数据没进过缓存（例如 rowKey 与接口字段不一致）时退回当前页选中行
+  const rows =
+    cachedRows.length > 0 || keyList.length === 0
+      ? cachedRows
+      : lastSelectedRows;
+
+  const keys = props.multiple
+    ? keyList
+    : keyList.length > 0
+      ? (keyList[0] ?? null)
+      : null;
   emit('update:modelValue', keys);
   emit('confirm', rows);
   modalApi.close();
@@ -269,8 +303,8 @@ defineExpose({
 
 <template>
   <Modal
-    :title="dialogTitle || t('components.asyncSelect.placeholder')"
-    :class="`dialog-list__modal w-[${dialogWidth}]`"
+    :title="dialogTitle || t('components.dialogList.title')"
+    :width="dialogStyleWidth"
     :cancel-text="t('components.dialogList.cancel')"
     :confirm-text="t('components.dialogList.confirm')"
   >

@@ -2,11 +2,9 @@ import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
 import { createSSRApp, h, reactive, ref } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import { createServer } from 'vite';
+import { createTestServer } from './helpers/vite-server.mjs';
 
-const server = await createServer({
-  server: { middlewareMode: true, hmr: false },
-});
+const server = await createTestServer('user-online');
 after(() => server.close());
 const { setupDisguise } = await server.ssrLoadModule('/src/setup.ts');
 const { getOnlineUserIds } = await server.ssrLoadModule(

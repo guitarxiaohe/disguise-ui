@@ -37,6 +37,8 @@
     "supportedTypes": "支持格式：{types}",
     "templateText": "为确保数据格式正确，请先下载模板：",
     "downloadTemplate": "下载模板",
+    "templateFileName": "导入模板",
+    "resultCountSummary": "成功 {success} 条，失败 {failure} 条",
     "fileLabel": "数据文件",
     "sheetLabel": "工作表",
     "previewSummary": "共解析 {total} 条数据，以下预览前 {count} 条",
@@ -73,6 +75,12 @@
     "submitImportMissing": "未配置导入方法"
   },
   "richTextEditor": {
+    "imageResizeHandle": "调整图片尺寸，方向键每次 8px，按住 Shift 每次 40px",
+    "imagePasteSkipped": "已跳过 {count} 张超过 {size}MB 的粘贴图片",
+    "imageCountExceeded": "图片数量上限为 {count} 张，超出部分已忽略",
+    "imageTooLarge": "{count} 张图片超过 {size}MB，未插入，请改用图片上传",
+    "imageUploadCancelled": "已取消",
+    "imageUploadCancel": "取消上传",
     "placeholder": "请输入内容...",
     "bold": "加粗",
     "italic": "斜体",
@@ -149,11 +157,15 @@
     "placeholder": "请选择",
     "loading": "加载中...",
     "loadMore": "加载更多",
+    "loadFailed": "加载失败",
+    "unknownOption": "未知选项",
+    "retry": "重试",
     "dialogSelect": "从弹窗中选择",
     "more": "更多"
   },
   "dialogList": {
     "id": "ID",
+    "title": "请选择",
     "selectedCount": "已选 {count} 项",
     "cancel": "取消",
     "confirm": "确定"
@@ -204,6 +216,7 @@
     "fileKindOther": "文件"
   },
   "fileUpload": {
+    "uploading": "上传中",
     "placeholder": "点击上传",
     "preview": "预览",
     "download": "下载",
@@ -226,6 +239,7 @@
     "uploadFailedWithStatus": "上传失败: {status}"
   },
   "imageUpload": {
+    "uploadFailed": "图片上传失败",
     "upload": "上传图片",
     "uploading": "上传中",
     "preview": "预览",
@@ -275,6 +289,25 @@
     "deleteFailed": "删除失败",
     "batchDeleteHandlerMissing": "当前操作没有配置批量删除处理函数",
     "importNotConfigured": "当前页面没有配置导入功能",
+    "exporting": "正在导出，请稍候…",
     "exportFailed": "导出失败"
+  },
+  "editableSubTable": {
+    "addRow": "添加一行",
+    "rowCount": "共 {count} 行",
+    "empty": "暂无明细，点击「添加一行」录入",
+    "deleteRow": "删除该行",
+    "copyRow": "复制该行",
+    "summary": "合计",
+    "maxRows": "最多 {count} 行",
+    "minRows": "至少 {count} 行"
+  },
+  "drawerFormPage": {
+    "creating": "新建中",
+    "editing": "编辑中",
+    "viewing": "查看中",
+    "fullscreen": "全屏",
+    "exitFullscreen": "退出全屏",
+    "formSections": "表单分区"
   }
 }

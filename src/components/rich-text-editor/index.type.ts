@@ -70,6 +70,16 @@ export type RichTextEditorProps<
   maxHeight?: string;
   modelValue?: string;
   placeholder?: string;
+  /** 同时在途的图片上传数量，默认 3。 */
+  imageUploadConcurrency?: number;
+  /** 图片上传的 OSS 目录，默认 rich-text。 */
+  imageBaseFolder?: string;
+  /** 单张图片体积上限，单位 MB，默认 5；粘贴的 base64 图片同样受限。 */
+  imageMaxSize?: number;
+  /** 一次最多插入的图片数量，默认 10；0 表示不限制。 */
+  imageMaxCount?: number;
+  /** 插入图片的 alt 文案；不传时回退文件名，传空字符串表示装饰性图片。 */
+  imageAlt?: string;
   /** 追加到内置工具栏末尾的自定义工具。 */
   richTextTools?: RichTextTool<TExtraContext>[];
   /** 上层组件注入的额外上下文；工具使用时会与编辑器上下文合并。 */

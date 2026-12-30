@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { createServer } from 'vite';
+import { createTestServer } from './helpers/vite-server.mjs';
 
-const server = await createServer({ server: { middlewareMode: true } });
+const server = await createTestServer('async-select-label');
 after(() => server.close());
 const { resolveSelectedLabel } = await server.ssrLoadModule(
   '/src/components/async-select/async-select.utils.ts',

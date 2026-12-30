@@ -74,5 +74,6 @@ export function downloadFileFromBlob({
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Firefox / Safari 在同步 revoke 时可能还没开始下载，延后释放。
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

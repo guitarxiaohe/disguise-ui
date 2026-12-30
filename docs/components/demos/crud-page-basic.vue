@@ -37,7 +37,7 @@ const fields: CrudPageField[] = [
     table: { type: 'listExpand', width: 200, cellProps: { max: 2 } },
   },
   {
-    prop: ' price',
+    prop: 'price',
     label: '金额',
     type: 'number',
     table: {
@@ -47,7 +47,7 @@ const fields: CrudPageField[] = [
     },
   },
   {
-    prop: ' price1',
+    prop: 'price1',
     label: '金额1',
     type: 'number',
     table: {
@@ -166,7 +166,7 @@ function handleCreate(values: Record<string, any>) {
       tags: ['Vue', 'Element Plus', '表格', '表单'],
       price: 13,
       price1: 134,
-      files: ['../../public/test.pdf', '../../public/test2.pdf'],
+      files: ['/test.pdf', '/scenario/01-overview.svg'],
       createTime: new Date().toISOString().slice(0, 19).replace('T', ' '),
     },
     ...rows.value,

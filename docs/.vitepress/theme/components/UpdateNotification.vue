@@ -3,10 +3,21 @@ import { onMounted, onUnmounted, ref } from 'vue';
 
 import { fetchVersion, type VersionInfo } from '../update-checker';
 
+declare const __DISGUISE_PKG_VERSION__: string;
+
 const visible = ref(false);
 const versionInfo = ref<VersionInfo>();
+const packageVersion = __DISGUISE_PKG_VERSION__;
 let currentVersion = '';
 let timer: number | undefined;
+
+/** version.json 里的 version 是「构建时间戳 + 短哈希」，直接展示会被误读成包版本。 */
+function formatBuildTime(buildTime?: string) {
+  if (!buildTime) return '—';
+  const date = new Date(buildTime);
+  if (Number.isNaN(date.getTime())) return buildTime;
+  return date.toLocaleString('zh-CN', { hour12: false });
+}
 
 async function checkVersion() {
   try {
@@ -32,6 +43,8 @@ function refresh() {
 function close() {
   if (versionInfo.value) currentVersion = versionInfo.value.version;
   visible.value = false;
+  // 先清一次，避免重复关闭时叠出多个轮询
+  window.clearInterval(timer);
   timer = window.setInterval(checkVersion, 60_000);
 }
 
@@ -49,11 +62,17 @@ onUnmounted(() => {
   <ClientOnly>
     <el-dialog v-model="visible" title="🎉 文档站已更新" width="520px">
       <div class="update-meta">
-        <el-tag size="small" type="info"
-          >版本：{{ versionInfo?.version }}</el-tag
+        <el-tag size="small" type="info">包版本 v{{ packageVersion }}</el-tag>
+        <el-tag size="small"
+          >{{ versionInfo?.branch }} · {{ versionInfo?.hash }}</el-tag
         >
-        <span>{{ versionInfo?.branch }} · {{ versionInfo?.hash }}</span>
+        <span>构建于 {{ formatBuildTime(versionInfo?.buildTime) }}</span>
       </div>
+      <p class="update-hint">
+        构建号
+        <code>{{ versionInfo?.version }}</code> 由构建时间戳与提交短哈希拼成，
+        不是 npm 包版本。
+      </p>
       <div class="release-notes">
         <p
           v-for="note in versionInfo?.releaseNotes"
@@ -79,6 +98,12 @@ onUnmounted(() => {
   margin-bottom: 16px;
   color: var(--el-text-color-secondary);
   font-size: 13px;
+}
+
+.update-hint {
+  margin: 0 0 16px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 
 .release-notes {

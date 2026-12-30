@@ -6,6 +6,7 @@ import DefaultTheme from 'vitepress/theme';
 import { h } from 'vue';
 
 import { setupDocsRuntime } from '../runtime';
+import { accessDirective } from './access';
 import DemoBlock from './components/DemoBlock.vue';
 import UpdateNotification from './components/UpdateNotification.vue';
 
@@ -25,6 +26,7 @@ export default {
     app.use(ElementPlus, { locale: zhCn });
     app.use(VueQueryPlugin);
     app.component('DemoBlock', DemoBlock);
-    app.directive('access', {});
+    // 库不导出指令，权限判定只有 setupDisguise({ hasAccess })；这里演示宿主自己写一个。
+    app.directive('access', accessDirective);
   },
 } satisfies Theme;

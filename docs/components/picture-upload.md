@@ -2,7 +2,7 @@
 
 单图或多图上传，支持上传前裁剪、最终像素尺寸限制、格式与文件大小校验以及自定义展示插槽。实际上传走 `setupDisguise({ uploadFile })`，文档站里会生成本地预览地址。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_9-上传家族-值形态、状态与失败重试)。四种值形态（`string` / 逗号串 / `string[]` / `AttachmentData[]`）、`crop` + `dimensions` + `baseFolder`、多图拖拽排序写回 `v-model`，以及 `errorMessage` / `selected` / `showPreview` 等状态开关；mock 上传按 10/42/76/100 推进进度，文件名以 `fail` 开头必定失败。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#upload-family)。四种值形态（`string` / 逗号串 / `string[]` / `AttachmentData[]`）、`crop` + `dimensions` + `baseFolder`、多图拖拽排序写回 `v-model`，以及 `errorMessage` / `selected` / `showPreview` 等状态开关；mock 上传按 10/42/76/100 推进进度，文件名以 `fail` 开头必定失败。
 
 <script setup>
 import Basic from './demos/picture-upload-basic.vue'
@@ -33,7 +33,7 @@ import customSource from './demos/picture-upload-custom.vue?raw'
 3. 使用 `maxSize` 校验最终文件大小。
 4. 所有校验通过后上传。
 
-未开启裁剪时，`dimensions` 和 `maxSize` 直接校验原图。`accept` 始终用于限制可选图片格式。
+未开启裁剪时，`dimensions` 和 `maxSize` 直接校验原图。`accept` 限制可选图片格式，规则与 FileUpload 共用一份归一化：裸后缀会自动补点，`.` 开头按文件名后缀匹配、含 `/` 按 MIME 匹配（`image/*` 归一为 `image/` 前缀），`*`、`*/*` 与空数组表示不限制，比较忽略大小写；推荐显式写成带点的 `.png` 或带斜杠的 `image/*`。
 
 <ClientOnly>
   <DemoBlock :source="cropSource">
@@ -137,24 +137,25 @@ Events：
 
 ## Props
 
-| 名称           | 类型                                                       | 默认值        | 说明                                                 |
-| -------------- | ---------------------------------------------------------- | ------------- | ---------------------------------------------------- |
-| `modelValue`   | `string \| string[] \| AttachmentData \| AttachmentData[]` | `''`          | 图片值；为数组时进入多图模式                         |
-| `maxCount`     | `number`                                                   | `1`           | 最大图片数；大于 1 或 `v-model` 为数组时启用多图模式 |
-| `maxSize`      | `number`                                                   | `5`           | 大小限制，单位 MB                                    |
-| `accept`       | `string[]`                                                 | `['image/*']` | 允许的图片 MIME 类型或扩展名                         |
-| `disabled`     | `boolean`                                                  | `false`       | 是否禁用                                             |
-| `width`        | `number`                                                   | `96`          | 预览宽度，单位 px                                    |
-| `height`       | `number`                                                   | `96`          | 预览高度，单位 px                                    |
-| `showPreview`  | `boolean`                                                  | `true`        | 预览                                                 |
-| `showDownload` | `boolean`                                                  | `true`        | 是否显示下载按钮                                     |
-| `showRemove`   | `boolean`                                                  | `true`        | 是否显示删除按钮                                     |
-| `selected`     | `boolean`                                                  | `false`       | 是否显示选中边框                                     |
-| `errorMessage` | `string`                                                   | `''`          | 错误状态文字                                         |
-| `baseFolder`   | `string`                                                   | `''`          | OSS 保存目录，相对 `attachment/v3`                   |
-| `addWatermark` | `boolean`                                                  | —             | 是否给图片加中心水印                                 |
-| `crop`         | `PictureCropOptions`                                       | —             | 上传前裁剪配置；`enabled: true` 时打开裁剪窗口       |
-| `dimensions`   | `PictureDimensionOptions`                                  | —             | 裁剪后或原图的最终像素尺寸限制                       |
+| 名称           | 类型                                                       | 默认值        | 说明                                                                   |
+| -------------- | ---------------------------------------------------------- | ------------- | ---------------------------------------------------------------------- |
+| `modelValue`   | `string \| string[] \| AttachmentData \| AttachmentData[]` | `''`          | 图片值；为数组时进入多图模式                                           |
+| `maxCount`     | `number`                                                   | —             | 最大图片数；未传时 `v-model` 为数组即多图且不限数，显式传 `1` 强制单图 |
+| `maxSize`      | `number`                                                   | `5`           | 大小限制，单位 MB                                                      |
+| `accept`       | `string[]`                                                 | `['image/*']` | 允许的类型，归一化后按后缀或 MIME 匹配                                 |
+| `disabled`     | `boolean`                                                  | `false`       | 是否禁用                                                               |
+| `width`        | `number`                                                   | `96`          | 预览宽度，单位 px                                                      |
+| `height`       | `number`                                                   | `96`          | 预览高度，单位 px                                                      |
+| `showPreview`  | `boolean`                                                  | `true`        | 预览                                                                   |
+| `showDownload` | `boolean`                                                  | `true`        | 是否显示下载按钮                                                       |
+| `showRemove`   | `boolean`                                                  | `true`        | 是否显示删除按钮                                                       |
+| `selected`     | `boolean`                                                  | `false`       | 是否显示选中边框                                                       |
+| `errorMessage` | `string`                                                   | `''`          | 错误状态文字                                                           |
+| `baseFolder`   | `string`                                                   | `''`          | OSS 保存目录，相对 `attachment/v3`                                     |
+| `addWatermark` | `boolean`                                                  | —             | 是否给图片加中心水印                                                   |
+| `crop`         | `PictureCropOptions`                                       | —             | 上传前裁剪配置；`enabled: true` 时打开裁剪窗口                         |
+| `dimensions`   | `PictureDimensionOptions`                                  | —             | 裁剪后或原图的最终像素尺寸限制                                         |
+| `silent`       | `boolean`                                                  | `false`       | 静默模式，不弹内置的成功/失败与校验提示                                |
 
 ### PictureCropOptions
 
@@ -212,7 +213,7 @@ type PictureCropAspectRatioOption = {
 
 ## SchemaForm 元数据
 
-`type: 'picture'` 渲染 `PictureUpload`，`modelValue` 由表单接管，`disabled`（表单禁用或只读）、`show-remove`（只读时隐藏）由 SchemaForm 自动设置，其余 PictureUpload 属性放在字段的 `props` 中（对象或 `({ mode, values, updateValue }) => props` 函数；`props` 中的同名属性会覆盖自动设置值）。
+`type: 'picture'` 渲染 `PictureUpload`，`modelValue` 由表单接管，`disabled`（表单禁用或字段只读）、`show-remove`（禁用或只读时隐藏）由 SchemaForm 自动设置，其余 PictureUpload 属性放在字段的 `props` 中（对象或 `({ mode, values, updateValue }) => props` 函数；`props` 中的同名属性会覆盖自动设置值）。
 
 picture 字段可用的元数据（与 `SchemaFormField` 中 `type: 'picture'` 分支一致）：
 
@@ -224,10 +225,10 @@ picture 字段可用的元数据（与 `SchemaFormField` 中 `type: 'picture'` �
 | `required`                               | `boolean \| (ctx) => boolean`          | `false` | 是否必填                                                             |
 | `disabled`                               | `boolean \| (ctx) => boolean`          | `false` | 是否禁用                                                             |
 | `hidden` / `hideOnCreate` / `hideOnEdit` | `boolean \| (ctx) => boolean`          | `false` | 显隐控制                                                             |
-| `readonly`                               | `boolean`                              | `false` | 只读态渲染表格 `PictureCell`（图片叠放预览）                         |
+| `readonly`                               | `boolean`                              | `false` | 该字段渲染表格用的 `PictureCell`（图片叠放预览），不再是上传器       |
 | `props`                                  | `PictureUpload 属性 \| (ctx) => props` | `{}`    | 透传给 `PictureUpload`，如 `accept`、`maxSize`、`crop`、`dimensions` |
 
-`mode: 'view'` 或字段 `readonly: true` 时不渲染上传组件，改为用 `PictureCell` 展示已有图片，预览张数取 `props.maxPreviewCount ?? props.maxCount ?? 3`。
+字段 `readonly: true` 时不渲染上传组件，改为用 `PictureCell` 展示已有图片，预览张数取 `props.maxPreviewCount ?? props.maxCount ?? 3`。外层 `SchemaForm` 传 `mode="view"` 时所有字段都按只读呈现，图片字段同样换成 `PictureCell`；单独给 `PictureUpload` 传 `disabled` 才是保留缩略图、只收起添图块与删除角标。
 
 配置示例：
 

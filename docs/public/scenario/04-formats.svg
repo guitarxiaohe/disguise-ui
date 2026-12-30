@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400" role="img" aria-label="SP17 连接器形态">
+<defs>
+<pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0v20" fill="none" stroke="#dfe5ec" stroke-width="0.6"/></pattern>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8edf3"/><stop offset="0.5" stop-color="#b9c4d1"/><stop offset="1" stop-color="#8c9aab"/></linearGradient>
+<linearGradient id="shell" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#3d4b5c"/><stop offset="0.45" stop-color="#7d8b9c"/><stop offset="1" stop-color="#2f3a48"/></linearGradient>
+</defs>
+<rect width="640" height="400" fill="#f7f9fb"/><rect width="640" height="400" fill="url(#grid)"/>
+<rect x="8" y="8" width="624" height="384" fill="none" stroke="#c7d0da" stroke-width="1.4"/>
+<text x="24" y="38" font-family="Helvetica,Arial,sans-serif" font-size="19" fill="#1f2937" font-weight="600">SP17 连接器形态</text>
+<line x1="24" y1="48" x2="616" y2="48" stroke="#c7d0da"/>
+<g transform="translate(30,80)">
+<rect x="0" y="0" width="270" height="130" rx="10" fill="#ffffff" stroke="#c7d0da"/>
+<rect x="28" y="52" width="96" height="28" rx="7" fill="url(#shell)"/>
+<circle cx="146" cy="66" r="22" fill="url(#metal)" stroke="#5b6878" stroke-width="2"/>
+<circle cx="146" cy="66" r="13" fill="#22303f"/>
+<g fill="#c9d4e0"><circle cx="141" cy="61" r="3"/><circle cx="151" cy="61" r="3"/><circle cx="146" cy="71" r="3"/></g>
+<text x="24" y="30" font-family="Helvetica,Arial,sans-serif" font-size="15" fill="#1f2937" font-weight="600">电缆型</text>
+<text x="246" y="112" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#8a95a3">SP1710</text>
+</g>
+<g transform="translate(330,80)">
+<rect x="0" y="0" width="270" height="130" rx="10" fill="#ffffff" stroke="#c7d0da"/>
+<rect x="28" y="52" width="96" height="28" rx="7" fill="url(#shell)"/>
+<circle cx="146" cy="66" r="22" fill="url(#metal)" stroke="#5b6878" stroke-width="2"/>
+<circle cx="146" cy="66" r="13" fill="#22303f"/>
+<g fill="#c9d4e0"><circle cx="141" cy="61" r="3"/><circle cx="151" cy="61" r="3"/><circle cx="146" cy="71" r="3"/></g>
+<text x="24" y="30" font-family="Helvetica,Arial,sans-serif" font-size="15" fill="#1f2937" font-weight="600">直线电缆型</text>
+<text x="246" y="112" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#8a95a3">SP1711C</text>
+</g>
+<g transform="translate(30,230)">
+<rect x="0" y="0" width="270" height="130" rx="10" fill="#ffffff" stroke="#c7d0da"/>
+<rect x="28" y="52" width="96" height="28" rx="7" fill="url(#shell)"/>
+<circle cx="146" cy="66" r="22" fill="url(#metal)" stroke="#5b6878" stroke-width="2"/>
+<circle cx="146" cy="66" r="13" fill="#22303f"/>
+<g fill="#c9d4e0"><circle cx="141" cy="61" r="3"/><circle cx="151" cy="61" r="3"/><circle cx="146" cy="71" r="3"/></g>
+<text x="24" y="30" font-family="Helvetica,Arial,sans-serif" font-size="15" fill="#1f2937" font-weight="600">面板后螺母</text>
+<text x="246" y="112" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#8a95a3">SP1712</text>
+</g>
+<g transform="translate(330,230)">
+<rect x="0" y="0" width="270" height="130" rx="10" fill="#ffffff" stroke="#c7d0da"/>
+<rect x="28" y="52" width="96" height="28" rx="7" fill="url(#shell)"/>
+<circle cx="146" cy="66" r="22" fill="url(#metal)" stroke="#5b6878" stroke-width="2"/>
+<circle cx="146" cy="66" r="13" fill="#22303f"/>
+<g fill="#c9d4e0"><circle cx="141" cy="61" r="3"/><circle cx="151" cy="61" r="3"/><circle cx="146" cy="71" r="3"/></g>
+<text x="24" y="30" font-family="Helvetica,Arial,sans-serif" font-size="15" fill="#1f2937" font-weight="600">面板前螺母</text>
+<text x="246" y="112" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#8a95a3">SP1715</text>
+</g>
+<text x="24" y="72" font-family="Helvetica,Arial,sans-serif" font-size="13" fill="#4b5563">四种常见形态，同一套触点与密封件</text>
+<text x="616" y="380" text-anchor="end" font-family="Helvetica,Arial,sans-serif" font-size="12" fill="#8a95a3">disguise-ui scenario placeholder</text>
+</svg>

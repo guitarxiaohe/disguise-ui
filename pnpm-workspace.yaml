@@ -1,2 +1,4 @@
-allowBuilds:
-  vue-demi: set this to true or false
+# pnpm 10 默认跳过依赖的构建脚本，未列入的包其 postinstall 不会执行。
+# vue-demi 需要 postinstall 按 Vue 3 生成入口，缺失会让 @tiptap/vue-3 解析到 Vue 2 分支。
+onlyBuiltDependencies:
+  - vue-demi

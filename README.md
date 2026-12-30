@@ -10,22 +10,23 @@
 
 - **运行时注入**：请求、上传、字典、权限、文案全部通过 `setupDisguise` 在启动时注入，不绑定任何后端接口
 - **元数据驱动**：一份字段 schema 同时生成搜索表单、表格和表单抽屉（`CrudPage`），也支持分拆单独使用
+- **明细行录入**：`type: 'array'` 字段用一份列声明渲染可编辑明细表，单元格复用表单引擎，行级必填、合计行和只读回显都在库里完成
 - **字典体系**：`fetchAllDictData` 注入 + vue-query 缓存，`DictTag` 把原始值渲染成彩色标签
 - **权限控制**：`hasAccess` 按钮级权限码校验，`getAccessToken` 导出鉴权
-- **导入导出**：`ImportDialog` 支持 Excel/CSV 导入、字段映射、模板下载；`CrudPage` 配置 `importUrl`/`exportUrl` 一键启用
+- **导入导出**：`ImportDialog` 支持 Excel/CSV 导入、字段映射、模板下载；`CrudPage` 配置 `importUrl`/`exportConfig` 一键启用，导出始终带当前搜索条件，开启 `includeSelectedIds` 后把勾选行主键收进 `ids`，耗时用 `openGlobalLoading`/`withGlobalLoading` 盖住整页
 - **虚拟化表格**：`TableEntity` 基于 ElTableV2，支持树形、拖拽排序、批量操作和内置单元格类型
 - **国际化**：内置 zh-CN / en-US，支持 `locale` 切换与 `messages` 覆盖
 - **TypeScript**：全部组件导出完整类型定义
 
 ## 组件
 
-| 分类     | 组件                                                                                                                                                                                                                                   |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 页面     | `CrudPage` 增删改查整页                                                                                                                                                                                                                |
-| 数据录入 | `SchemaForm` 元数据表单、`SearchForm` 搜索表单、`DrawerFormPage` 抽屉表单、`AsyncSelect` 远程下拉、`DialogList` 弹窗列表、`PictureUpload` 图片上传（支持裁剪）、`ImageUpload` 轻量单图、`FileUpload` 文件上传、`RichTextEditor` 富文本 |
-| 数据展示 | `TableEntity` 虚拟化表格、`ImagesView` 多图预览、`DictTag` 字典标签、`BaseCard` 卡片、`UserAvatarInfo` 用户头像                                                                                                                        |
-| 反馈     | `ImportDialog` 导入弹窗                                                                                                                                                                                                                |
-| 其他     | `DisguiseIcon` 图标                                                                                                                                                                                                                    |
+| 分类     | 组件                                                                                                                                                                                                                                                                  |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 页面     | `CrudPage` 增删改查整页                                                                                                                                                                                                                                               |
+| 数据录入 | `SchemaForm` 元数据表单、`SearchForm` 搜索表单、`DrawerFormPage` 抽屉表单、`AsyncSelect` 远程下拉、`DialogList` 弹窗列表、`EditableSubTable` 明细行表格、`PictureUpload` 图片上传（支持裁剪）、`ImageUpload` 轻量单图、`FileUpload` 文件上传、`RichTextEditor` 富文本 |
+| 数据展示 | `TableEntity` 虚拟化表格、`ImagesView` 多图预览、`DictTag` 字典标签、`BaseCard` 卡片、`UserAvatarInfo` 用户头像                                                                                                                                                       |
+| 反馈     | `ImportDialog` 导入弹窗                                                                                                                                                                                                                                               |
+| 其他     | `DisguiseIcon` 图标                                                                                                                                                                                                                                                   |
 
 ## 安装
 
@@ -112,11 +113,13 @@ registerEntity({
 
 ### 样式与图标
 
-页面里的工具类来自 Tailwind，使用方需要把构建产物加进扫描范围：
+组件样式全部编译进 `disguise-ui/style.css`，不依赖 Tailwind，也不需要把构建产物加进任何扫描范围：
 
-```js
-content: ['./node_modules/disguise-ui/dist/**/*.js'];
+```ts
+import 'disguise-ui/style.css';
 ```
+
+组件只使用 Element Plus 的 CSS 变量取色，宿主换主题时组件跟着变。
 
 `DisguiseIcon` 只负责拼接图标类名，图标字体样式需要使用方自己引入。
 

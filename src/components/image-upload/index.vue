@@ -7,16 +7,24 @@ import { useImageUrl } from '@/composables/use-image-url';
 import { Delete, Loading, Plus, ZoomIn } from '@element-plus/icons-vue';
 import { ElIcon, ElImageViewer, ElMessage, ElUpload } from 'element-plus';
 
-import { uploadFileApi } from '@/runtime/upload';
+import {
+  buildAcceptAttribute,
+  isFileAccepted,
+  normalizeAccept,
+} from '@/components/file-upload/composables/accept';
+import { uploadFile } from '@/services/file-upload';
 import { $t } from '@/runtime/i18n';
 
 const props = withDefaults(
   defineProps<{
-    /** 允许的 MIME 类型，如 image/png */
+    /**
+     * 允许的文件类型，支持 `image/png`、`image/*`、`.png`、`png` 写法；
+     * 文件选择器属性与上传前校验共用同一份归一化结果
+     */
     accept?: string[];
     disabled?: boolean;
     height?: number;
-    /** 单位 MB */
+    /** 单张大小上限，单位 MB */
     maxSize?: number;
     width?: number;
   }>(),
@@ -31,9 +39,18 @@ const props = withDefaults(
 
 const model = defineModel<string>({ default: '' });
 
+const emit = defineEmits<{
+  /** 上传失败时抛出，组件内仍会给出提示 */
+  error: [error: Error];
+}>();
+
 const { resolveImageUrl } = useImageUrl();
 const uploading = ref(false);
 const previewVisible = ref(false);
+
+const acceptAttr = computed(() =>
+  buildAcceptAttribute(normalizeAccept(props.accept)),
+);
 
 const imageSrc = computed(() => resolveImageUrl(model.value));
 const boxStyle = computed(() => ({
@@ -42,7 +59,7 @@ const boxStyle = computed(() => ({
 }));
 
 function beforeUpload(file: UploadRawFile) {
-  if (props.accept.length > 0 && !props.accept.includes(file.type)) {
+  if (!isFileAccepted(props.accept, file)) {
     const types = props.accept
       .map((type) => type.replace('image/', '').replace('+xml', ''))
       .join(' / ')
@@ -62,8 +79,13 @@ function beforeUpload(file: UploadRawFile) {
 async function upload(options: UploadRequestOptions) {
   uploading.value = true;
   try {
-    const { url } = await uploadFileApi(options.file);
-    model.value = url;
+    // 与 FileUpload 共用同一份归一化结果，同一张图的回显地址保持一致
+    const attachment = await uploadFile(options.file);
+    model.value = attachment.fileUrl || attachment.url || '';
+  } catch (error) {
+    const err = error instanceof Error ? error : new Error(String(error));
+    ElMessage.error(err.message || $t('components.imageUpload.uploadFailed'));
+    emit('error', err);
   } finally {
     uploading.value = false;
   }
@@ -99,7 +121,7 @@ function remove() {
 
     <ElUpload
       v-else
-      :accept="accept.join(',')"
+      :accept="acceptAttr"
       :before-upload="beforeUpload"
       :disabled="disabled || uploading"
       :http-request="upload"

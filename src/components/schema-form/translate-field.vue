@@ -9,23 +9,33 @@ import type {
   TranslateLanguageValues,
 } from './schema-form.type';
 
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import {
+  ElIcon,
   ElInput,
   ElMessage,
   ElTabPane,
   ElTabs,
   useFormItem,
 } from 'element-plus';
-import { CircleAlert } from 'lucide-vue-next';
+import { ChevronDown, ChevronUp, CircleAlert } from 'lucide-vue-next';
 import type { TranslateErrors } from './translate-validation';
 
 import { $t as t } from '@/runtime/i18n';
+import { getLocale } from '@/runtime/context';
 
+import DetailRichText from './detail-rich-text.vue';
+import EllipsisText from './ellipsis-text.vue';
 import RichTextEditor from '../rich-text-editor/index.vue';
+import ReadonlyText from './readonly-text.vue';
 import TranslateToolbar from './translate-toolbar.vue';
-import { translateLanguages, translateValues } from './translate-validation';
+import {
+  hasTranslateContent,
+  resolveUiLanguage,
+  translateLanguages,
+  translateValues,
+} from './translate-validation';
 
 const props = withDefaults(
   defineProps<{
@@ -39,6 +49,8 @@ const props = withDefaults(
     modelValue?: unknown;
     placeholder?: string;
     readonly?: boolean;
+    /** 只读呈现时是否给文本配复制按钮，默认跟随字段自身的 readonly */
+    copyable?: boolean;
   }>(),
   {
     config: undefined,
@@ -49,6 +61,7 @@ const props = withDefaults(
     modelValue: undefined,
     placeholder: '',
     readonly: false,
+    copyable: false,
   },
 );
 
@@ -85,14 +98,45 @@ const disabled = computed(
 );
 
 // 富文本和翻译按钮不会触发 ElInput 的 change 校验，统一跟随模型更新。
+// 每种语言都要跑一遍规则，逐键触发太贵，合并短时间内的连续输入。
+let validateTimer: ReturnType<typeof setTimeout> | undefined;
 watch(
   () => props.modelValue,
   () => {
-    if (!props.readonly) void formItem?.validate('change').catch(() => {});
+    if (props.readonly) return;
+    clearTimeout(validateTimer);
+    validateTimer = setTimeout(() => {
+      void formItem?.validate('change').catch(() => {});
+    }, 240);
   },
   { deep: true, flush: 'post' },
 );
+onBeforeUnmount(() => clearTimeout(validateTimer));
 
+/**
+ * 详情态默认只显示当前界面语言那一条，其余语言收进计数胶囊里就地展开。
+ * 平铺五种语言会让一个字段吃掉半屏，也看不出哪条是当前在用的。
+ */
+const detailExpanded = ref(false);
+const isRichText = computed(() => props.field.type === 'rich-text');
+const uiLanguage = computed(() =>
+  resolveUiLanguage(languages.value, getLocale().value),
+);
+const translatedCount = computed(
+  () =>
+    languages.value.filter(({ code }) =>
+      hasTranslateContent(values.value[code], isRichText.value),
+    ).length,
+);
+
+function detailValue(code: string) {
+  const value = values.value[code];
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function hasTranslation(code: string) {
+  return hasTranslateContent(values.value[code], isRichText.value);
+}
 function activateFirstError() {
   const firstError = languages.value.find(({ code }) => props.errors[code]);
   if (firstError) activeLanguage.value = firstError.code;
@@ -119,6 +163,11 @@ watch(
   },
   { immediate: true },
 );
+
+/** 源语言被改成当前目标语言时，目标等于源，翻译变成「翻译成自己」 */
+watch(sourceLanguage, (source) => {
+  if (targetLanguage.value === source) targetLanguage.value = 'all';
+});
 
 function updateLanguageValue(language: string, value: unknown) {
   emit('update:modelValue', { ...values.value, [language]: value });
@@ -168,7 +217,12 @@ async function translate(command: TranslateCommand = 'translate') {
       ? await props.config.translate(handlerContext)
       : Object.fromEntries(targets.map((code) => [code, sourceValue]));
     if (translated) {
-      emit('update:modelValue', { ...before, ...translated });
+      // before 是翻译前的快照，整体回写会盖掉等待期间用户对其他语言的编辑
+      const next = { ...values.value };
+      for (const code of targets) {
+        if (translated[code] !== undefined) next[code] = translated[code];
+      }
+      emit('update:modelValue', next);
       const translatedLanguage = targets.find(
         (language) => translated[language] !== undefined,
       );
@@ -213,7 +267,78 @@ async function translate(command: TranslateCommand = 'translate') {
       t('product-management.attribute.translation.loading')
     "
   >
-    <template v-if="layout === 'tabs'">
+    <!-- 详情态逐个语言直接给文本，禁用输入框与翻译工具条都不该出现在这里 -->
+    <div v-if="readonly" class="translate-field__detail">
+      <div class="translate-field__detail-line">
+        <DetailRichText
+          v-if="isRichText"
+          :max-height="96"
+          :model-value="detailValue(uiLanguage)"
+        />
+        <ReadonlyText
+          v-else
+          :copyable="false"
+          :lines="field.type === 'textarea' ? 3 : 1"
+          :value="getLanguageValue(uiLanguage)"
+        />
+        <button
+          type="button"
+          class="translate-field__chip"
+          :aria-expanded="detailExpanded"
+          @click="detailExpanded = !detailExpanded"
+        >
+          <b>{{
+            t('schemaForm.translatedCount', {
+              translated: translatedCount,
+              total: languages.length,
+            })
+          }}</b>
+          <ElIcon>
+            <ChevronUp v-if="detailExpanded" :size="12" />
+            <ChevronDown v-else :size="12" />
+          </ElIcon>
+        </button>
+      </div>
+
+      <div v-if="detailExpanded" class="translate-field__panel">
+        <div
+          v-for="language in languages"
+          :key="language.code"
+          class="translate-field__row"
+          :class="{ 'is-current': language.code === uiLanguage }"
+        >
+          <span class="translate-field__lang">
+            <EllipsisText :text="language.label" />
+            <span class="translate-field__code">{{ language.code }}</span>
+          </span>
+          <span class="translate-field__val">
+            <DetailRichText
+              v-if="isRichText && hasTranslation(language.code)"
+              :max-height="120"
+              :model-value="detailValue(language.code)"
+            />
+            <ReadonlyText
+              v-else-if="hasTranslation(language.code)"
+              :copyable="true"
+              :lines="field.type === 'textarea' ? 3 : 1"
+              :value="getLanguageValue(language.code)"
+            />
+            <span v-else class="translate-field__untranslated">
+              {{ t('schemaForm.untranslated') }}
+            </span>
+          </span>
+          <!-- 「当前」放行尾，语言列才够写下语言名 + 语言码，值列左边界也不会随行浮动 -->
+          <span
+            v-if="language.code === uiLanguage"
+            class="translate-field__badge"
+          >
+            {{ t('schemaForm.current') }}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <template v-else-if="layout === 'tabs'">
       <ElTabs v-model="activeLanguage" class="translate-field__tabs">
         <ElTabPane
           v-for="language in languages"
@@ -345,7 +470,7 @@ async function translate(command: TranslateCommand = 'translate') {
     </div>
 
     <TranslateToolbar
-      v-if="layout !== 'tabs' || field.type !== 'rich-text'"
+      v-if="!readonly && (layout !== 'tabs' || field.type !== 'rich-text')"
       :inline="field.type === 'text' || field.type === 'textarea'"
       :languages="languages"
       :source-language="sourceLanguage"
@@ -393,6 +518,122 @@ async function translate(command: TranslateCommand = 'translate') {
 
   :deep(.el-tabs__header) {
     margin-bottom: 12px;
+  }
+
+  &__detail {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  &__detail-line {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  /* 值占满剩余宽度，计数胶囊始终贴在行尾，展开前后行高不变 */
+  &__detail-line > :first-child {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  &__chip {
+    display: inline-flex;
+    flex: none;
+    gap: 5px;
+    align-items: center;
+    height: 20px;
+    padding: 0 7px;
+    margin: 0;
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    color: var(--el-text-color-secondary);
+    cursor: pointer;
+    background: var(--el-fill-color-lighter);
+    border: 1px solid var(--el-border-color);
+    border-radius: 10px;
+
+    &:hover {
+      color: var(--el-color-primary);
+      background: var(--el-color-primary-light-9);
+      border-color: var(--el-color-primary-light-7);
+    }
+
+    b {
+      font-weight: 600;
+    }
+  }
+
+  /* 语言列定宽：值列的左边界恒定，不再随语言名长短参差 */
+  &__panel {
+    overflow: hidden;
+    background: var(--el-fill-color-lighter);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 6px;
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: start;
+    padding: 7px 12px;
+    font-size: 13px;
+
+    & + & {
+      border-top: 1px solid var(--el-border-color-lighter);
+    }
+
+    &.is-current {
+      background: var(--el-bg-color);
+    }
+  }
+
+  &__lang {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__code {
+    flex: none;
+    padding: 1px 4px;
+    font-size: 10px;
+    color: var(--el-text-color-secondary);
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color);
+    border-radius: 3px;
+  }
+
+  &__badge {
+    justify-self: end;
+    align-self: start;
+    padding: 1px 5px;
+    font-size: 10px;
+    white-space: nowrap;
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    border: 1px solid var(--el-color-primary-light-7);
+    border-radius: 3px;
+  }
+
+  &__val {
+    min-width: 0;
+    color: var(--el-text-color-primary);
+  }
+
+  /* 「未翻译」表示语言缺失，与业务空值的「—」不是一回事 */
+  &__untranslated {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
   }
 
   &__grid {

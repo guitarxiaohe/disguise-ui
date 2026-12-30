@@ -4,6 +4,8 @@ import { defineComponent, h, reactive } from 'vue';
 
 import { ElButton, ElDialog } from 'element-plus';
 
+import { t } from './i18n';
+
 /******************************** 弹窗 ********************************/
 
 type ModalOptions = {
@@ -22,11 +24,15 @@ type ModalOptions = {
   zIndex?: number;
 };
 
-function readWidth(className: unknown) {
+function readWidth(className: unknown, width: unknown) {
+  const explicit = String(width ?? '').trim();
+  if (explicit) {
+    return /^\d+$/.test(explicit) ? `${explicit}px` : explicit;
+  }
   const matched = String(className ?? '').match(/w-\[([^\]]+)\]/);
-  const width = matched?.[1];
-  if (!width) return '600px';
-  return /^\d+$/.test(width) ? `${width}px` : width;
+  const legacy = matched?.[1];
+  if (!legacy) return '600px';
+  return /^\d+$/.test(legacy) ? `${legacy}px` : legacy;
 }
 
 function readBoolean(value: unknown, fallback: boolean) {
@@ -39,10 +45,10 @@ function readBoolean(value: unknown, fallback: boolean) {
  */
 export function useVbenModal(options: ModalOptions = {}) {
   const state = reactive({
-    cancelText: options.cancelText ?? '取消',
+    cancelText: options.cancelText,
     closeOnClickModal: options.closeOnClickModal ?? true,
     closeOnPressEscape: options.closeOnPressEscape ?? true,
-    confirmText: options.confirmText ?? '确定',
+    confirmText: options.confirmText,
     destroyOnClose: options.destroyOnClose ?? false,
     footer: options.footer !== false,
     fullscreen: false,
@@ -89,12 +95,17 @@ export function useVbenModal(options: ModalOptions = {}) {
         } else if (showFooter) {
           dialogSlots.footer = () => [
             h(ElButton, { onClick: () => options.onCancel?.() }, () =>
-              String(attrs.cancelText ?? state.cancelText),
+              String(
+                attrs.cancelText ?? state.cancelText ?? t('common.cancel'),
+              ),
             ),
             h(
               ElButton,
               { type: 'primary', onClick: () => options.onConfirm?.() },
-              () => String(attrs.confirmText ?? state.confirmText),
+              () =>
+                String(
+                  attrs.confirmText ?? state.confirmText ?? t('common.confirm'),
+                ),
             ),
           ];
         }
@@ -122,7 +133,7 @@ export function useVbenModal(options: ModalOptions = {}) {
             onClosed: () => options.onClosed?.(),
             showClose: readBoolean(attrs.closable, state.showClose),
             title: slots.title ? '' : String(attrs.title ?? state.title),
-            width: readWidth(attrs.class),
+            width: readWidth(attrs.class, attrs.width),
             zIndex: state.zIndex,
           },
           dialogSlots,

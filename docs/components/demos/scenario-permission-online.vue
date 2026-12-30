@@ -13,10 +13,7 @@ import {
 import {
   scenarioOnlineUserIds,
   scenarioRevokedCodes,
-  setupScenarioRuntime,
 } from '../../.vitepress/scenario/runtime';
-
-setupScenarioRuntime();
 
 const columns: ColumnsItem[] = [
   { title: '商品编码', dataKey: 'code', key: 'code', width: 130 },
@@ -116,6 +113,27 @@ function toggleOnline(userId: number) {
         ({ action, row }) => ElMessage.info(`${action}: ${row.code}`)
       "
     />
+
+    <h4 class="scenario-access__sub">宿主侧的 v-access 指令</h4>
+    <p class="scenario-access__desc">
+      库不导出指令，DOM 级显隐由宿主实现：文档站在
+      <code>enhanceApp</code> 里注册了
+      <code>app.directive('access', …)</code>，内部复用同一份
+      <code>hasAccess</code> 判定，并用 <code>effectScope</code> +
+      <code>watch</code> 跟踪编码集合，所以按钮会跟着上面的开关增减。 CrudPage
+      工具栏与 TableEntity 操作列用的就是这条指令。
+    </p>
+    <div class="scenario-access__toolbar">
+      <ElButton v-access="['goods:remove']" size="small" type="danger">
+        v-access="['goods:remove']"
+      </ElButton>
+      <ElButton v-access="['goods:edit', 'goods:copy']" size="small">
+        v-access="['goods:edit', 'goods:copy']"（需同时具备）
+      </ElButton>
+      <ElTag v-access="['goods:query']" size="small" type="success">
+        普通元素同样可用
+      </ElTag>
+    </div>
 
     <h4 class="scenario-access__sub">在线状态与用户抽屉</h4>
     <p class="scenario-access__desc">

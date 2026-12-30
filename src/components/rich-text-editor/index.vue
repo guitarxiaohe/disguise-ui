@@ -30,6 +30,12 @@ import Underline from '@tiptap/extension-underline';
 import StarterKit from '@tiptap/starter-kit';
 import { EditorContent, useEditor } from '@tiptap/vue-3';
 import ImageUploadProgress from './image-upload-progress.vue';
+import {
+  resolveImageSrc,
+  resolveLinkHref,
+  sanitizePastedImages,
+  selectImageFiles,
+} from './media-policy';
 import { ResizableImage } from './resizable-image';
 import { useImageUploads } from './use-image-uploads';
 import {
@@ -91,6 +97,10 @@ const props = withDefaults(
     maxHeight: '400px',
     modelValue: '',
     placeholder: '',
+    imageUploadConcurrency: 3,
+    imageBaseFolder: 'rich-text',
+    imageMaxSize: 5,
+    imageMaxCount: 10,
   },
 );
 
@@ -120,6 +130,8 @@ const sourceValue = ref(props.modelValue);
 const sourceMode = ref(false);
 const fullscreen = ref(false);
 const editorVersion = ref(0);
+// 只有文档内容变化才重算 HTML，纯光标移动不触发全文 getHTML。
+const contentVersion = ref(0);
 const linkDialogVisible = ref(false);
 const linkUrlInput = ref<InputInstance>();
 const linkError = ref('');
@@ -141,9 +153,15 @@ const {
   visible: imageUploadVisible,
   upload: uploadImages,
   retry: retryImageUpload,
+  cancel: cancelImageUpload,
   remove: removeImageUploadItem,
-} = useImageUploads();
+} = useImageUploads({
+  concurrency: () => props.imageUploadConcurrency,
+  baseFolder: () => props.imageBaseFolder,
+});
 let pendingImagePosition: number | undefined;
+// 上传期间的插入锚点，条目全部结束后由事务重映射统一清理。
+const insertAnchors = new Set<{ position: number }>();
 let linkSelection: { from: number; to: number } | undefined;
 let originalLinkText = '';
 
@@ -224,6 +242,35 @@ const StyledLink = Link.extend({
   },
 });
 
+type PositionMapper = { map(pos: number, assoc?: number): number };
+
+/**
+ * 上传完成或协同更新都会移动文档内容，弹窗里保存的位置必须跟着事务重映射，
+ * 否则 setTextSelection 会吞掉或改错文本；区间已失效时直接退出编辑。
+ */
+function remapStoredPositions(mapping: PositionMapper) {
+  if (pendingImagePosition !== undefined)
+    pendingImagePosition = mapping.map(pendingImagePosition);
+  if (imageTarget) imageTarget.position = mapping.map(imageTarget.position);
+  // 没有条目在途时锚点都已失效，直接丢弃避免无限累积。
+  if (!uploadingImages.value) {
+    insertAnchors.clear();
+  } else {
+    for (const anchor of insertAnchors)
+      anchor.position = mapping.map(anchor.position);
+  }
+  if (!linkSelection) return;
+  const collapsed = linkSelection.from === linkSelection.to;
+  const from = mapping.map(linkSelection.from, 1);
+  const to = collapsed ? from : mapping.map(linkSelection.to, -1);
+  if (!collapsed && to <= from) {
+    linkSelection = undefined;
+    linkDialogVisible.value = false;
+    return;
+  }
+  linkSelection = { from, to };
+}
+
 const editor = useEditor({
   content: props.modelValue,
   editable: props.editable,
@@ -258,6 +305,8 @@ const editor = useEditor({
     StyledLink.configure({
       HTMLAttributes: { rel: 'noopener noreferrer', target: '_self' },
       openOnClick: 'whenNotEditable',
+      // protocols 只能扩充 TipTap 内置协议表，白名单需要由 isAllowedUri 生效。
+      isAllowedUri: (url) => resolveLinkHref(url ?? '') !== null,
     }),
   ],
   editorProps: {
@@ -294,17 +343,31 @@ const editor = useEditor({
     },
     handlePaste(view, event) {
       const files = getClipboardImageFiles(event.clipboardData);
-      if (!files.length) return false;
-      void uploadAndInsertImages(files, view.state.selection.from);
-      return true;
+      if (files.length) {
+        const { accepted, countExceeded, oversized } = selectImageFiles(files, {
+          maxCount: props.imageMaxCount,
+          maxSize: props.imageMaxSize,
+        });
+        notifyRejectedImages(oversized, countExceeded);
+        if (accepted.length)
+          void uploadAndInsertImages(accepted, view.state.selection.from);
+        return true;
+      }
+      return sanitizePastedHtml(view, event);
     },
     handleDrop(view, event) {
       const files = Array.from(event.dataTransfer?.files ?? []).filter((file) =>
         file.type.startsWith('image/'),
       );
       if (!files.length) return false;
+      const { accepted, countExceeded, oversized } = selectImageFiles(files, {
+        maxCount: props.imageMaxCount,
+        maxSize: props.imageMaxSize,
+      });
+      notifyRejectedImages(oversized, countExceeded);
+      if (!accepted.length) return true;
       void uploadAndInsertImages(
-        files,
+        accepted,
         view.posAtCoords({
           left: event.clientX,
           top: event.clientY,
@@ -314,8 +377,9 @@ const editor = useEditor({
     },
   },
   onTransaction: ({ transaction }) => {
-    if (imageDialogVisible.value && imageTarget) {
-      imageTarget.position = transaction.mapping.map(imageTarget.position);
+    if (transaction.docChanged) {
+      remapStoredPositions(transaction.mapping);
+      contentVersion.value += 1;
     }
     editorVersion.value += 1;
   },
@@ -343,7 +407,9 @@ function updateValue(value: string) {
 const richTextToolContext = computed<
   RichTextToolContext<Record<string, unknown>>
 >(() => {
-  void editorVersion.value;
+  void contentVersion.value;
+  // 源码模式下 value 取 textarea 的内容，切换本身也要让上下文失效。
+  void sourceMode.value;
   return {
     ...(props.toolContext ?? {}),
     editable: props.editable,
@@ -502,21 +568,26 @@ function addLink() {
 
 function saveLink() {
   const currentEditor = editor.value;
-  if (
-    !currentEditor ||
-    !linkSelection ||
-    editingDisabled.value ||
-    sourceMode.value
-  )
+  if (!currentEditor || editingDisabled.value || sourceMode.value) return;
+  if (!linkSelection) {
+    // 文档更新已让区间失效，不再套用过期位置。
+    linkDialogVisible.value = false;
     return;
+  }
   const url = linkForm.value.url.trim();
+  const href = resolveLinkHref(url);
+  if (!href) {
+    linkError.value = t('components.richTextEditor.linkUrlInvalid');
+    linkUrlInput.value?.focus();
+    return;
+  }
   const attributes = {
-    href: normalizeUrl(url),
+    href,
     title: linkForm.value.title.trim() || null,
     target: linkForm.value.target,
     rel: 'noopener noreferrer',
   };
-  if (!url || !currentEditor.can().setLink(attributes)) {
+  if (!currentEditor.can().setLink(attributes)) {
     linkError.value = t('components.richTextEditor.linkUrlInvalid');
     linkUrlInput.value?.focus();
     return;
@@ -549,6 +620,7 @@ function saveLink() {
 }
 
 function removeLink() {
+  linkDialogVisible.value = false;
   if (!linkSelection || editingDisabled.value || sourceMode.value) return;
   editor.value
     ?.chain()
@@ -556,7 +628,6 @@ function removeLink() {
     .setTextSelection(linkSelection)
     .unsetLink()
     .run();
-  linkDialogVisible.value = false;
 }
 
 function preserveToolbarSelection(event: MouseEvent) {
@@ -670,27 +741,35 @@ function getClipboardImageFiles(data: DataTransfer | null) {
 async function uploadAndInsertImages(files: File[], position?: number) {
   const currentEditor = editor.value;
   if (!currentEditor || editingDisabled.value || sourceMode.value) return;
-  let insertAt = position;
+  // 并发上传完成顺序不确定，用随事务重映射的锚点确定插入位置。
+  const anchor = { position: position ?? currentEditor.state.doc.content.size };
+  if (position !== undefined) insertAnchors.add(anchor);
   await uploadImages(
     files,
     (url, item, retry) => {
       if (currentEditor.isDestroyed) return;
-      const target = retry ? currentEditor.state.selection.from : insertAt;
-      const attrs = { src: url, imageUploadId: item.id };
+      // 宿主上传实现返回的地址同样要过白名单，避免非法协议写进文档。
+      const src = resolveImageSrc(url);
+      if (!src) {
+        ElMessage.error(t('components.richTextEditor.imageUploadError'));
+        return;
+      }
+      const attrs = {
+        src,
+        alt: props.imageAlt ?? item.name,
+        imageUploadId: item.id,
+      };
       const chain = currentEditor.chain();
-      if (target === undefined)
+      if (retry || position === undefined) {
         chain.focus().insertContent({ type: 'image', attrs });
-      else {
+      } else {
         chain.insertContentAt(
-          Math.min(target, currentEditor.state.doc.content.size),
-          {
-            type: 'image',
-            attrs,
-          },
+          Math.min(anchor.position, currentEditor.state.doc.content.size),
+          { type: 'image', attrs },
         );
+        anchor.position += 1;
       }
       chain.run();
-      if (!retry && insertAt !== undefined) insertAt += 1;
     },
     (error) => {
       ElMessage.error(
@@ -700,6 +779,49 @@ async function uploadAndInsertImages(files: File[], position?: number) {
       );
     },
   );
+}
+
+/** 剪贴板里的图片超过体积或数量限制时只提示一次，避免逐张刷屏。 */
+function notifyRejectedImages(oversized: number, countExceeded: number) {
+  if (oversized > 0)
+    ElMessage.warning(
+      t('components.richTextEditor.imageTooLarge', {
+        count: oversized,
+        size: props.imageMaxSize,
+      }),
+    );
+  if (countExceeded > 0)
+    ElMessage.warning(
+      t('components.richTextEditor.imageCountExceeded', {
+        count: props.imageMaxCount,
+      }),
+    );
+}
+
+/**
+ * 粘贴 HTML 里的 base64 图片会整段进文档并撑大 v-model，
+ * 超过阈值的连同非法协议的图片一起丢弃，交给图片按钮走上传。
+ */
+function sanitizePastedHtml(view: Editor['view'], event: ClipboardEvent) {
+  const currentEditor = editor.value;
+  const html = event.clipboardData?.getData('text/html');
+  if (!currentEditor || !html || !html.includes('<img')) return false;
+  const maxBytes = props.imageMaxSize * 1024 * 1024;
+  const sanitized = sanitizePastedImages(html, maxBytes);
+  if (!sanitized.dropped) return false;
+  event.preventDefault();
+  currentEditor
+    .chain()
+    .focus()
+    .insertContentAt(view.state.selection.from, sanitized.html)
+    .run();
+  ElMessage.warning(
+    t('components.richTextEditor.imagePasteSkipped', {
+      count: sanitized.dropped,
+      size: props.imageMaxSize,
+    }),
+  );
+  return true;
 }
 
 function handleRetryImageUpload(id: number) {
@@ -734,14 +856,20 @@ function handleRemoveImageUpload(id: number) {
 function onImageFilesSelected(event: Event) {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files ?? []);
+  const position = pendingImagePosition;
   input.value = '';
-  if (files.length) void uploadAndInsertImages(files, pendingImagePosition);
   pendingImagePosition = undefined;
+  if (!files.length) return;
+  const { accepted, countExceeded, oversized } = selectImageFiles(files, {
+    maxCount: props.imageMaxCount,
+    maxSize: props.imageMaxSize,
+  });
+  notifyRejectedImages(oversized, countExceeded);
+  if (accepted.length) void uploadAndInsertImages(accepted, position);
 }
 
-function normalizeUrl(url: string) {
-  if (/^(?:[a-z][a-z\d+.-]*:|[/?#])/i.test(url)) return url;
-  return 'https://' + url;
+function closeImageTarget() {
+  imageTarget = undefined;
 }
 
 function setTextColor(event: Event) {
@@ -833,7 +961,12 @@ defineExpose({ editor, clearFormat });
     class="rich-text-editor"
     :class="{ 'is-fullscreen': fullscreen, 'is-source': sourceMode }"
   >
-    <div class="rich-text-toolbar" @mousedown="preserveToolbarSelection">
+    <!-- 只读呈现不留工具栏：里面的按钮几乎全被 editingDisabled 挡住，只剩一排死控件 -->
+    <div
+      v-if="editable"
+      class="rich-text-toolbar"
+      @mousedown="preserveToolbarSelection"
+    >
       <button
         type="button"
         :title="t('components.richTextEditor.undo')"
@@ -858,6 +991,7 @@ defineExpose({ editor, clearFormat });
         :disabled="editingDisabled || sourceMode"
         @select="addImage"
         @retry="handleRetryImageUpload"
+        @cancel="cancelImageUpload"
         @remove="handleRemoveImageUpload"
       />
       <button
@@ -1199,7 +1333,7 @@ defineExpose({ editor, clearFormat });
       :z-index="fullscreen ? 3100 : undefined"
       :close-on-click-modal="false"
       @opened="imageWidthInput?.focus()"
-      @closed="!imageDialogVisible && (imageTarget = undefined)"
+      @closed="closeImageTarget"
     >
       <ElForm label-position="top" @submit.prevent="saveImageSize">
         <ElFormItem
@@ -1459,19 +1593,12 @@ defineExpose({ editor, clearFormat });
     opacity: 1;
   }
 
-  &[data-resize-state='true']::after {
-    position: absolute;
-    right: 0;
-    bottom: 12px;
-    z-index: 3;
-    padding: 3px 6px;
-    font-size: 11px;
-    line-height: 1.4;
-    color: var(--el-color-white);
-    pointer-events: none;
-    content: attr(data-image-size);
-    background: var(--el-color-primary);
-    border-radius: 4px;
+  /* 键盘缩放时需要看得见焦点，句柄默认只在节点选中后可见。 */
+  [data-resize-handle]:focus-visible {
+    pointer-events: auto;
+    opacity: 1;
+    outline: 2px solid var(--color-primary, var(--el-color-primary));
+    outline-offset: 1px;
   }
 }
 

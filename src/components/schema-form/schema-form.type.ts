@@ -1,4 +1,9 @@
 import type { CascaderComponentProps, FormItemRule } from 'element-plus';
+import type {
+  EditableSubTableProps,
+  SubTableColumn,
+  SubTableRow,
+} from '../editable-sub-table/index.type';
 import type { RichTextEditorProps } from '../rich-text-editor/index.type';
 
 import type {
@@ -32,6 +37,8 @@ export type SchemaFormProps = {
   loading?: boolean;
   mode?: SchemaFormMode;
   schema?: SchemaFormItem[];
+  /** 为 true 时忽略 hideOnCreate/hideOnEdit，只认 hidden；查询区复用表单引擎时开启 */
+  ignoreModeVisibility?: boolean;
 };
 
 /** 布尔属性的函数形态可以拿到当前模式与全量表单值，用于字段联动 */
@@ -75,7 +82,7 @@ export const DEFAULT_TRANSLATE_LANGUAGES: TranslateLanguage[] = [
   { code: 'tr', label: 'Turkish' },
   { code: 'ru', label: 'Русский' },
   { code: 'pt', label: 'Portuguese' },
-  { code: 'ko', label: '간체 중문' },
+  { code: 'ko', label: '한국어' },
   { code: 'ja', label: 'Japanese' },
   { code: 'it', label: 'Italiano' },
   { code: 'fr', label: 'French' },
@@ -94,7 +101,12 @@ export type TranslateConfig = {
     | undefined;
 };
 
+/**
+ * 表单侧支持的字段类型。`listExpand` 是表格列类型（折叠展示列表），
+ * 表单侧没有专用控件，命中 `schema-form-item` 的兜底分支按只读文本渲染。
+ */
 export type FieldType =
+  | 'array'
   | 'async-select'
   | 'cascader'
   | 'checkbox'
@@ -102,6 +114,7 @@ export type FieldType =
   | 'date'
   | 'datetime'
   | 'file'
+  | 'listExpand'
   | 'number'
   | 'picture'
   | 'radio'
@@ -113,9 +126,15 @@ export type FieldType =
   | 'textarea'
   | 'upload';
 
+/**
+ * 透传给底层控件的属性集合。控件种类多且各自不同，这里保持宽松；
+ * 已有明确类型的字段用 `SchemaCascaderProps`、`SchemaRichTextEditorProps` 约束。
+ */
+export type SchemaFieldProps = Record<string, any>;
+
 /** ****************************** 字段 ********************************/
 
-type BaseField<TProps extends Record<string, any> = Record<string, any>> = {
+type BaseField<TProps extends SchemaFieldProps = SchemaFieldProps> = {
   /** 覆盖内置控件，或配合 type: 'component' 使用注册的自定义组件 */
   component?: SchemaFormComponent | SchemaFormComponentConfig | string;
   /** 只读态是否附带复制按钮，默认跟随 readonly */
@@ -170,6 +189,21 @@ export type SchemaRichTextEditorProps = Omit<
 /** type: 'cascader' 字段 props 的完整类型。 */
 export type SchemaCascaderProps = Omit<CascaderComponentProps, 'modelValue'>;
 
+/**
+ * type: 'array' 字段透传给明细行表格的呈现配置。列定义、行初值与行数约束属于
+ * 表单语义，直接放在字段顶层，所以这里排除掉。
+ */
+export type SchemaSubTableProps = Omit<
+  EditableSubTableProps,
+  | 'columns'
+  | 'context'
+  | 'defaultRow'
+  | 'maxRows'
+  | 'minRows'
+  | 'modelValue'
+  | 'prop'
+>;
+
 export type ApiFieldOptions = {
   entityKey: string;
   labelKey?: string;
@@ -178,6 +212,18 @@ export type ApiFieldOptions = {
   params?: ((ctx: FieldContext) => Record<string, any>) | Record<string, any>;
   subtitleKey?: string;
   valueKey?: string;
+};
+
+/** type: 'array' 字段：一列明细行，值就是行数组 */
+export type SchemaFormArrayField = BaseField<SchemaSubTableProps> & {
+  /** 明细列定义，数组顺序即列顺序 */
+  columns: SubTableColumn[];
+  defaultRow?: ((index: number) => SubTableRow) | SubTableRow;
+  /** 达到上限后不再允许新增 */
+  maxRows?: number;
+  /** 少于该行数时校验不通过，与 required 独立 */
+  minRows?: number;
+  type: 'array';
 };
 
 export type SchemaFormField = (
@@ -228,6 +274,7 @@ export type SchemaFormField = (
   | (BaseField<SchemaRichTextEditorProps> & {
       type: 'rich-text';
     })
+  | SchemaFormArrayField
 ) & { label: string };
 
 /** Omit 作用在联合类型上会丢掉各分支特有字段，分组子项必须按成员展开 */
@@ -278,7 +325,11 @@ export type SchemaFormItem = SchemaFormField | SchemaFormGroup;
  */
 export type ResolvedField = BaseField & {
   apiOptions?: ApiFieldOptions;
+  columns?: SubTableColumn[];
+  defaultRow?: ((index: number) => SubTableRow) | SubTableRow;
   dictCode?: string;
+  maxRows?: number;
+  minRows?: number;
   optionSource?: 'api' | 'dict' | 'static';
   options?: FieldOption[] | FieldOptionsResolver;
   type: FieldType;
@@ -297,4 +348,18 @@ export type SchemaFormSlotProps = {
   field: ResolvedField;
   updateValue: (value: any) => void;
   value: any;
+};
+
+/** ****************************** 实例方法 ********************************/
+
+/** SchemaForm 通过 defineExpose 提供给宿主（含 SearchForm、DrawerFormPage）的方法。 */
+export type SchemaFormExpose = {
+  /** 清空校验态，不动表单值 */
+  clearValidate: () => void;
+  /** 提交用的值：可见字段取当前值，隐藏字段仅在用户改动过时提交，非 schema 键原样保留 */
+  getValues: () => Record<string, any>;
+  /** 复位到组件自管的初值快照并清空校验态；不复用 ElForm 的挂载快照，避免抽屉复用时回到上一行 */
+  resetFields: () => void;
+  /** 校验全表，失败时定位并激活第一个错误项 */
+  validate: () => Promise<boolean>;
 };

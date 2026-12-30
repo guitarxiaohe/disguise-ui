@@ -39,7 +39,7 @@ export const mockUsers = [
     tags: ['Vue', 'Element Plus', '表格', '表单'],
     price: 13,
     price1: 134,
-    files: ['../../public/test.pdf', '../../public/test2.pdf'],
+    files: ['/test.pdf', '/scenario/01-overview.svg'],
   },
   {
     id: 2,
@@ -57,12 +57,13 @@ export const mockUsers = [
     tags: ['Vue', 'Element Plus', '表格', '表单'],
     price: 13,
     price1: 134,
+    // 站内绝对路径：模块相对路径在浏览器里解析不到，预览与下载都会 404
     files: [
-      '../../public/test.pdf',
-      '../../public/test2.pdf',
-      '../../public/test2.pdf',
-      '../../public/test2.pdf',
-      '../../public/test2.pdf',
+      '/test.pdf',
+      '/scenario/01-overview.svg',
+      '/scenario/02-coupling.svg',
+      '/scenario/04-formats.svg',
+      '/scenario/12-checklist.svg',
     ],
   },
   {
@@ -81,7 +82,7 @@ export const mockUsers = [
     tags: ['Vue', 'Element Plus', '表格', '表单'],
     price: 13,
     price1: 134,
-    files: ['../../public/test.pdf', '../../public/test2.pdf'],
+    files: ['/test.pdf', '/scenario/01-overview.svg'],
   },
   {
     id: 4,
@@ -99,7 +100,7 @@ export const mockUsers = [
     tags: ['Vue', 'Element Plus', '表格', '表单'],
     price: 13,
     price1: 134,
-    files: ['../../public/test.pdf', '../../public/test2.pdf'],
+    files: ['/test.pdf', '/scenario/01-overview.svg'],
   },
   {
     id: 5,
@@ -117,6 +118,6 @@ export const mockUsers = [
     tags: ['Vue', 'Element Plus', '表格', '表单'],
     price: 13,
     price1: 134,
-    files: ['../../public/test.pdf', '../../public/test2.pdf'],
+    files: ['/test.pdf', '/scenario/01-overview.svg'],
   },
 ];

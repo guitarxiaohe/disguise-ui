@@ -3,26 +3,26 @@
     "title": "Components",
     "asyncSelect": "Async Select",
     "customForm": "Custom Form",
-    "tableEntity": "Table Entity",
-    "userAvatarInfo": {
-      "genderMale": "Male",
-      "genderFemale": "Female",
-      "genderUnknown": "Unknown",
-      "drawerTitle": "User Details",
-      "fieldName": "Name",
-      "fieldGender": "Gender",
-      "fieldAge": "Age",
-      "fieldWorkYears": "Years of Service",
-      "fieldJobLevel": "Job Level",
-      "fieldPhone": "Phone",
-      "fieldEmail": "Email",
-      "fieldDepartment": "Department",
-      "ariaLabel": "User information",
-      "clickToViewDetail": "Click to view details",
-      "empty": "N/A",
-      "nameEmpty": "No name",
-      "fieldId": "User ID"
-    }
+    "tableEntity": "Table Entity"
+  },
+  "userAvatarInfo": {
+    "genderMale": "Male",
+    "genderFemale": "Female",
+    "genderUnknown": "Unknown",
+    "drawerTitle": "User Details",
+    "fieldName": "Name",
+    "fieldGender": "Gender",
+    "fieldAge": "Age",
+    "fieldWorkYears": "Years of Service",
+    "fieldJobLevel": "Job Level",
+    "fieldPhone": "Phone",
+    "fieldEmail": "Email",
+    "fieldDepartment": "Department",
+    "ariaLabel": "User information",
+    "clickToViewDetail": "Click to view details",
+    "empty": "N/A",
+    "nameEmpty": "No name",
+    "fieldId": "User ID"
   },
   "importDialog": {
     "title": "Batch Import",
@@ -37,6 +37,8 @@
     "supportedTypes": "Supported formats: {types}",
     "templateText": "To ensure correct data format, please download the template first:",
     "downloadTemplate": "Download Template",
+    "templateFileName": "Template",
+    "resultCountSummary": "{success} succeeded, {failure} failed",
     "fileLabel": "Data File",
     "sheetLabel": "Worksheet",
     "previewSummary": "{total} rows parsed, showing the first {count} below",
@@ -73,6 +75,12 @@
     "submitImportMissing": "Import submit handler is not configured"
   },
   "richTextEditor": {
+    "imageResizeHandle": "Resize image. Arrow keys move 8px, hold Shift for 40px.",
+    "imagePasteSkipped": "Skipped {count} pasted image(s) larger than {size}MB.",
+    "imageCountExceeded": "Up to {count} images are allowed; extra images were skipped.",
+    "imageTooLarge": "{count} image(s) exceed {size}MB and were not inserted. Upload them instead.",
+    "imageUploadCancelled": "Cancelled",
+    "imageUploadCancel": "Cancel upload",
     "placeholder": "Enter content...",
     "bold": "Bold",
     "italic": "Italic",
@@ -149,11 +157,15 @@
     "placeholder": "Please select",
     "loading": "Loading...",
     "loadMore": "Load more",
+    "loadFailed": "Failed to load",
+    "unknownOption": "Unknown option",
+    "retry": "Retry",
     "dialogSelect": "Select from dialog",
     "more": "More"
   },
   "dialogList": {
     "id": "ID",
+    "title": "Please select",
     "selectedCount": "{count} selected",
     "cancel": "Cancel",
     "confirm": "Confirm"
@@ -204,6 +216,7 @@
     "fileKindOther": "File"
   },
   "fileUpload": {
+    "uploading": "Uploading",
     "placeholder": "Click to upload",
     "preview": "Preview",
     "download": "Download",
@@ -226,6 +239,7 @@
     "uploadFailedWithStatus": "Upload failed: {status}"
   },
   "imageUpload": {
+    "uploadFailed": "Image upload failed",
     "upload": "Upload",
     "uploading": "Uploading",
     "preview": "Preview",
@@ -275,6 +289,25 @@
     "deleteFailed": "Failed to delete",
     "batchDeleteHandlerMissing": "No batch delete handler configured for this action",
     "importNotConfigured": "Import is not configured on this page",
+    "exporting": "Exporting, please wait…",
     "exportFailed": "Export failed"
+  },
+  "editableSubTable": {
+    "addRow": "Add a row",
+    "rowCount": "{count} rows",
+    "empty": "No lines yet. Add one to start.",
+    "deleteRow": "Delete this row",
+    "copyRow": "Copy this row",
+    "summary": "Total",
+    "maxRows": "Up to {count} rows",
+    "minRows": "At least {count} rows"
+  },
+  "drawerFormPage": {
+    "creating": "Creating",
+    "editing": "Editing",
+    "viewing": "Viewing",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "formSections": "Form sections"
   }
 }

@@ -3,11 +3,9 @@ import { after, test } from 'node:test';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { computed, reactive, ref } from 'vue';
-import { createServer } from 'vite';
+import { createTestServer } from './helpers/vite-server.mjs';
 
-const server = await createServer({
-  server: { middlewareMode: true, hmr: false },
-});
+const server = await createTestServer('crud-page-fields');
 after(() => server.close());
 const { resolveFormField, resolveSearchField } = await server.ssrLoadModule(
   '/src/components/crud-page/field-schema.ts',
@@ -140,7 +138,28 @@ test('group overrides keep children and field metadata in the correct place', ()
   };
   assert.equal(resolveFormField(group).children, children);
   const search = resolveSearchField(group);
-  assert.equal(search.children, children);
+  assert.deepEqual(
+    search.children,
+    children.map((child) => ({ ...child })),
+    '查询分组保留子项内容',
+  );
+  const nested = resolveSearchField({
+    ...group,
+    search: {
+      children: [
+        {
+          ...children[0],
+          hideOnCreate: true,
+          translateConfig: { enabled: true },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(
+    nested.children,
+    [{ prop: 'name', label: '名称', type: 'text' }],
+    '子项同样剥掉表单语义',
+  );
   assert.equal(search.hidden, false);
   assert.equal(search.description, '说明');
   assert.equal(search.anchor, true);

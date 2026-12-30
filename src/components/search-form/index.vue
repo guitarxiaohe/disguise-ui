@@ -15,11 +15,12 @@ import { ElButton } from 'element-plus';
 import { $t as t } from '@/runtime/i18n';
 
 import {
+  evalCondition,
   flattenFields,
-  isFieldHidden,
   isGroup,
 } from '../schema-form/schema-form.util';
 import SchemaForm from '../schema-form/schema-form.vue';
+import { normalizeSearchQuery } from './normalize';
 
 const props = withDefaults(
   defineProps<{
@@ -27,6 +28,8 @@ const props = withDefaults(
     columns?: number;
     disabled?: boolean;
     labelAlign?: 'center' | 'left' | 'right';
+    /** 标签与控件的间距，默认贴紧 */
+    labelGap?: number | string;
     labelPosition?: 'left' | 'right' | 'top';
     labelWidth?: number | string;
     mode?: SchemaFormMode;
@@ -38,6 +41,7 @@ const props = withDefaults(
     columns: 4,
     disabled: false,
     labelAlign: 'left',
+    labelGap: 6,
     labelPosition: 'left',
     labelWidth: 'auto',
     mode: 'create',
@@ -57,14 +61,26 @@ const expanded = ref(false);
 const schemaFormRef = ref<InstanceType<typeof SchemaForm>>();
 const autoSearchFieldTypes = new Set(['async-select', 'cascader', 'select']);
 
+const formStyle = computed(() => ({
+  '--search-form-label-gap':
+    typeof props.labelGap === 'number' ? `${props.labelGap}px` : props.labelGap,
+}));
+
 const entries = computed(() => props.schema as ResolvedEntry[]);
 const context = computed<FieldContext>(() => ({
   mode: props.mode,
   values: model.value ?? {},
 }));
+/**
+ * 查询区只认 `hidden`：`hideOnCreate`/`hideOnEdit` 说的是抽屉表单的新建与编辑，
+ * 而查询表单的 mode 默认就是 create，沿用会让这些字段在查询条件里静默消失。
+ */
+function isHiddenInSearch(entry: ResolvedEntry) {
+  return evalCondition(entry.hidden, context.value);
+}
 const visibleEntries = computed(() =>
   entries.value.filter((entry) => {
-    if (isFieldHidden(entry, context.value)) return false;
+    if (isHiddenInSearch(entry)) return false;
     if (isGroup(entry)) return visibleChildren(entry).length > 0;
     return true;
   }),
@@ -86,7 +102,7 @@ const displaySchema = computed<SearchFormItem[]>(() => {
 const slotNames = computed(() => Object.keys(slots));
 
 function visibleChildren(group: ResolvedGroup) {
-  return group.children.filter((child) => !isFieldHidden(child, context.value));
+  return group.children.filter((child) => !isHiddenInSearch(child));
 }
 
 function allFields() {
@@ -99,8 +115,12 @@ function getDefaultValues() {
   );
 }
 
+/**
+ * 交给接口的查询条件。整份 model 里有隐藏字段、空占位串和区间数组，
+ * 直接透传会让「界面上没填」等于「查空值」，所以与 `search` 插槽共用同一份归一化。
+ */
 function getValues() {
-  return { ...(model.value ?? {}) };
+  return normalizeSearchQuery(model.value);
 }
 
 function handleSubmit() {
@@ -151,6 +171,7 @@ defineExpose({
 <template>
   <form
     class="search-form"
+    :style="formStyle"
     @keydown.enter="handleEnterKeydown"
     @submit.prevent="handleSubmit"
   >
@@ -162,6 +183,7 @@ defineExpose({
       :disabled="disabled"
       :schema="displaySchema"
       :mode="mode"
+      :ignore-mode-visibility="true"
       :label-align="labelAlign"
       :label-position="labelPosition"
       :label-width="labelWidth"
@@ -216,6 +238,17 @@ defineExpose({
 
 :deep(.el-form-item) {
   margin-bottom: 12px;
+}
+
+/* EP 会把标签对齐到最长标签，短标签被顶开几十字；查询条里标签贴紧控件 */
+:deep(.el-form-item__label-wrap) {
+  margin-right: 0 !important;
+  margin-left: 0 !important;
+}
+
+:deep(.el-form-item--label-left .el-form-item__label),
+:deep(.el-form-item--label-right .el-form-item__label) {
+  padding-right: var(--search-form-label-gap);
 }
 
 :deep(.el-input),

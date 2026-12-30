@@ -2,7 +2,7 @@
 
 把多张图片叠成一摞缩略图。悬停看大图，点击后用 Element Plus 的图片查看器全屏预览，可以左右切换。
 
-> **端到端用法**：见 [完整业务场景](/components/full-scenario#_12-dicttag-imagesview-basecard-disguiseicon)。可调 `size` / `maxStack` / `offset` 的叠放对照，含 `size < 80` 不显示数量角标、加载失败图层的占位表现、单图与空数组的 `#empty` 插槽。
+> **端到端用法**：见 [完整业务场景](/components/full-scenario#misc-widgets)。可调 `size` / `maxStack` / `offset` 的叠放对照，含 `size < 80` 不显示数量角标、加载失败图层的占位表现、单图与空数组的 `#empty` 插槽。
 
 <script setup>
 import Basic from './demos/images-view-basic.vue'
