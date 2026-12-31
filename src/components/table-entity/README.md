@@ -56,7 +56,7 @@ const data = ref([
 | `showActions`            | `boolean`                                | `true`              | 是否显示内置操作列                                                     |
 | `actions`                | `TableEntityActionName[]`                | `['edit','delete']` | 需要显示的内置操作按钮，可选 `view`/`edit`/`copy`/`delete`             |
 | `maxVisibleActions`      | `number`                                 | —                   | 已废弃，仅为兼容保留；操作超过一个时统一收进 `...` 下拉菜单            |
-| `actionColumnWidth`      | `number`                                 | `50`                | 兼容保留，操作列固定为 50px                                            |
+| `actionColumnWidth`      | `number`                                 | —                   | 覆盖操作列宽度；缺省时按表头标题与按钮文案推导，见「操作列」           |
 | `actionColumnTitle`      | `string`                                 | `'操作'`            | 操作列标题                                                             |
 | `pushActions`            | `TableEntityPushAction[]`                | `[]`                | 追加的自定义操作按钮                                                   |
 
@@ -210,6 +210,8 @@ const columns: ColumnsItem[] = [
 内置四个按钮：查看、编辑、复制、删除。点击触发 `@handle-action` 事件：
 
 当权限过滤后的可见操作超过 1 个时，仅显示 `...`，鼠标悬停后打开包含全部可见操作的下拉菜单；只有 1 个可见操作时直接显示该按钮。
+
+列宽按表头标题与实际渲染的按钮文案取最大值，切换语言不会被 `overflow: hidden` 裁掉；折叠成 `...` 时回到 50px 下限。单个自定义 `component` 操作估不出宽度，需要更宽就显式传 `action-column-width`。
 
 ```ts
 function handleAction({

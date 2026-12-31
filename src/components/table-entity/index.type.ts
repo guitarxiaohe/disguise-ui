@@ -185,7 +185,7 @@ export type TableEntityProps<
   showActions?: boolean;
   /** @deprecated 操作超过一个时会统一收进更多菜单，仅为兼容保留 */
   maxVisibleActions?: number;
-  /** 操作列宽度配置（当前操作列固定为 50px） */
+  /** 覆盖操作列宽度；缺省时按表头标题与按钮文案推导 */
   actionColumnWidth?: number;
   /** 操作列标题，默认 '操作' */
   actionColumnTitle?: string;

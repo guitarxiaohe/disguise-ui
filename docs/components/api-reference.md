@@ -421,7 +421,7 @@
 | `showPagination`         | `boolean`                            | `true`               | 是否显示分页                                                         |
 | `showActions`            | `boolean`                            | `true`               | 是否显示操作列                                                       |
 | `maxVisibleActions`      | `number`                             | —                    | 已废弃兼容属性                                                       |
-| `actionColumnWidth`      | `number`                             | —                    | 操作列宽配置                                                         |
+| `actionColumnWidth`      | `number`                             | —                    | 覆盖操作列宽度，缺省按标题与按钮文案推导                             |
 | `actionColumnTitle`      | `string`                             | `''`                 | 操作列标题                                                           |
 | `actions`                | `TableEntityActionName[]`            | `['edit', 'delete']` | 内置操作                                                             |
 | `pushActions`            | `TableEntityPushAction[]`            | `[]`                 | 追加操作                                                             |

@@ -65,6 +65,12 @@ const mockFile = { name: 'mock.ts', source: mockSource }
 
 `show-actions` 默认开启，表格会在右侧固定一列操作。`actions` 控制内置按钮（查看 / 编辑 / 复制 / 删除，默认 `['edit','delete']`），`push-actions` 在其后追加自定义按钮，其中 `show` 可以按行数据隐藏某个按钮，不显示时不占位；可见操作超过 1 个时统一收进 `...` 悬停下拉菜单。点击内置按钮触发 `handle-action`。
 
+列宽不用手动调：
+
+- 按表头标题和每行实际渲染的按钮取最大值，整列一个宽度，切行不抖。只剩一个操作时按钮文案会摊开，英文 `Delete`、自定义的长文案都不会被裁。
+- 操作折叠成 `...` 时列宽回到 50px 下限，中文表头「操作」也仍是 50px，历史表现不变。
+- 单个 `push-actions` 传的是自定义 `component` 时宽度估不出来，按 50px 兜底，需要更宽就显式给 `action-column-width`。
+
 <ClientOnly>
   <DemoBlock :source="actionsSource" source-name="table-entity-actions.vue" :files="[mockFile]">
     <Actions />
@@ -119,7 +125,7 @@ const mockFile = { name: 'mock.ts', source: mockSource }
 | `actions`                | `TableEntityActionName[]`            | `['edit','delete']`    | 内置操作按钮                                                                                     |
 | `pushActions`            | `TableEntityPushAction[]`            | `[]`                   | 追加自定义行操作                                                                                 |
 | `actionColumnTitle`      | `string`                             | `''`（内置“操作”文案） | 操作列标题                                                                                       |
-| `actionColumnWidth`      | `number`                             | `50`                   | 操作列宽度兼容配置；当前内部固定为 50px                                                          |
+| `actionColumnWidth`      | `number`                             | —                      | 覆盖操作列宽度；缺省时按表头标题与按钮文案推导，见「操作列」                                     |
 | `maxVisibleActions`      | `number`                             | —                      | 已弃用的兼容属性；多个操作统一进入更多菜单                                                       |
 | `tree`                   | `boolean`                            | `false`                | 树形表格                                                                                         |
 | `treeChildrenKey`        | `string`                             | `'children'`           | 子节点字段名                                                                                     |

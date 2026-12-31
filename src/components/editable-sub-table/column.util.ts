@@ -213,6 +213,7 @@ export function estimateTextWidth(text: string, fontSize = ACTION_FONT_SIZE) {
 export function resolveActionColumnWidth(
   labels: string[],
   size: 'default' | 'large' | 'small' = 'small',
+  min = ACTION_MIN_WIDTH,
 ) {
   if (!labels.length) return 0;
   const buttons = labels.reduce(
@@ -221,7 +222,7 @@ export function resolveActionColumnWidth(
   );
   const inset = ACTION_CELL_INSET[size] ?? ACTION_CELL_INSET.default;
   return Math.max(
-    ACTION_MIN_WIDTH,
+    min,
     buttons + ACTION_BUTTON_GAP * (labels.length - 1) + inset,
   );
 }

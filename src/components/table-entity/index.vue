@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ImportDialogSubmitResult } from '@/components/import-dialog/index.type';
+import type { ActionSpec } from './utils/action-width';
 
 import type {
   ColumnsItem,
@@ -60,6 +61,10 @@ import { useColumnSettings } from './composables/use-column-settings';
 import { moveTableRow, useRowDrag } from './composables/use-row-drag';
 import { useTableSelection } from './composables/use-table-selection';
 import { useTablePersistence } from './composables/use-table-persistence';
+import {
+  ACTION_MORE_LABEL,
+  resolveActionColumnWidthForV2,
+} from './utils/action-width';
 import { applyColumnSlots } from './utils/column-slots';
 import { filterPushActions } from './utils/push-actions';
 import {
@@ -821,16 +826,47 @@ function withActionAccess(node: any, action?: string) {
   return withDirectives(node, [[accessDirective, [permissionCode]]]);
 }
 
-/** 操作列固定宽度，保证不同操作数量下表格布局保持稳定。 */
-const resolvedActionColumnWidth = computed(() => {
-  return 50;
-});
+/** 单元格渲染与列宽共用同一份取数口径，否则算出的宽度和画出的按钮对不上。 */
+function buildVisibleActionSpecs(row: Record<string, any>): ActionSpec[] {
+  const specs: ActionSpec[] = [];
+
+  // 内置按钮
+  for (const name of props.actions ?? []) {
+    const cfg = ACTION_LABEL_MAP[name];
+    if (!cfg) continue;
+    specs.push({ name, label: t(cfg.label), type: cfg.type });
+  }
+
+  // 自定义追加按钮
+  for (const item of filterPushActions(props.pushActions, row)) {
+    if (item.component) {
+      specs.push({ component: item.component });
+    } else if (item.name && item.label) {
+      specs.push({
+        name: item.name,
+        label: item.label,
+        type: item.type ?? 'primary',
+      });
+    }
+  }
+
+  // 先按权限过滤，再决定是否收进更多菜单，避免无权限操作影响数量判断。
+  const permitted = accessibleActionNames.value;
+  return specs.filter((spec) => !spec.name || permitted.has(spec.name));
+}
+
+const resolvedActionColumnWidth = computed(() =>
+  resolveActionColumnWidthForV2({
+    headerTitle: props.actionColumnTitle || t('components.tableEntity.action'),
+    override: props.actionColumnWidth,
+    rows: dataList.value.map(buildVisibleActionSpecs),
+    slotControlled: !!slots.actionsCol,
+  }),
+);
 
 /** 内置操作列 */
 const actionColumn = computed<ColumnsItem | null>(() => {
   if (!props.showActions) return null;
-
-  const permittedActionNames = accessibleActionNames.value;
 
   return {
     key: actionColumnKey,
@@ -860,39 +896,8 @@ const actionColumn = computed<ColumnsItem | null>(() => {
         );
       }
 
-      // 收集所有 action 定义（内置 + pushActions）
-      type ActionSpec = {
-        name?: string;
-        label?: string;
-        type?: 'danger' | 'info' | 'primary' | 'success' | 'warning';
-        component?: any;
-      };
-      const specs: ActionSpec[] = [];
-
-      // 内置按钮
-      for (const name of props.actions ?? []) {
-        const cfg = ACTION_LABEL_MAP[name];
-        if (!cfg) continue;
-        specs.push({ name, label: t(cfg.label), type: cfg.type });
-      }
-
-      // 自定义追加按钮
-      for (const item of filterPushActions(props.pushActions, ctx.rowData)) {
-        if (item.component) {
-          specs.push({ component: item.component });
-        } else if (item.name && item.label) {
-          specs.push({
-            name: item.name,
-            label: item.label,
-            type: item.type ?? 'primary',
-          });
-        }
-      }
-
-      // 先按权限过滤，再决定是否收进更多菜单，避免无权限操作影响数量判断。
-      const visibleSpecs = specs.filter(
-        (spec) => !spec.name || permittedActionNames.has(spec.name),
-      );
+      // 收集所有 action 定义（内置 + pushActions），与列宽共用同一份口径
+      const visibleSpecs = buildVisibleActionSpecs(ctx.rowData);
 
       // 将一个 spec 渲染为可见元素
       function renderSpec(spec: ActionSpec, applyAccess = true): any {
@@ -940,7 +945,7 @@ const actionColumn = computed<ColumnsItem | null>(() => {
                   size: 'small',
                   title: t('components.tableEntity.moreActions'),
                 },
-                () => '...',
+                () => ACTION_MORE_LABEL,
               ),
             dropdown: () =>
               h(ElDropdownMenu, {}, () =>
