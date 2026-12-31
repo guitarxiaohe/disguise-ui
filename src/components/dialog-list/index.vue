@@ -238,12 +238,13 @@ watch(
   { immediate: true },
 );
 
-// 提交搜索 / 重置：只刷新已提交查询值，不重置页码（靠 queryKey 变化触发请求）
+// 提交搜索 / 重置：条件变了结果集就变了，留在旧页码上会翻到空页
 function onSearchSubmit(values: SearchFormValues) {
   // 丢弃 undefined（如重置后的默认值），空值不参与合并、不覆盖 filterParams 同名键
   appliedSearch.value = Object.fromEntries(
     Object.entries(values).filter(([, v]) => v !== undefined),
   );
+  page.value = 1;
 }
 
 function onPageChange(p: number) {

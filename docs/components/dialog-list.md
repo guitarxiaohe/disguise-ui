@@ -32,7 +32,7 @@ import singleSource from './demos/dialog-list-single.vue?raw'
 | 其它键           | 未列入搜索字段配置键的其它键会合并进控件 `props`（显式 `search.props` 优先级低于这些透传键）      |
 | `type`           | 缺省 `text`                                                                                       |
 
-搜索 / 重置提交后，搜索值会并入 `fetcher` 的 `params` 触发重新请求；**不会重置页码**，仅靠查询条件变化触发请求。值为 `undefined`（如重置后的默认值）时不参与合并，不会覆盖 `filterParams` 的同名键。
+搜索 / 重置提交后，搜索值会并入 `fetcher` 的 `params` 并回到第一页触发请求；条件变了结果集就变了，停在旧页码会翻到空页。值为 `undefined`（如重置后的默认值）时不参与合并，不会覆盖 `filterParams` 的同名键。
 
 ## 单选与固定筛选
 
