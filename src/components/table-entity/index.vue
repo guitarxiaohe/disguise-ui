@@ -61,6 +61,7 @@ import { useColumnSettings } from './composables/use-column-settings';
 import { moveTableRow, useRowDrag } from './composables/use-row-drag';
 import { useTableSelection } from './composables/use-table-selection';
 import { useTablePersistence } from './composables/use-table-persistence';
+import { forwardActionRowClick } from './utils/action-row-click';
 import {
   ACTION_MORE_LABEL,
   resolveActionColumnWidthForV2,
@@ -951,10 +952,15 @@ const actionColumn = computed<ColumnsItem | null>(() => {
               h(ElDropdownMenu, {}, () =>
                 overflow.map((spec, index) => {
                   if (spec.component) {
+                    // 自定义渲染没有行级回调可挂，点击落在行内空白处时
+                    // 转给行里唯一的控件，让整行都能触发，与内置项一致。
                     return withActionAccess(
                       h(
                         ElDropdownItem,
-                        { key: spec.name ?? `component-${index}` },
+                        {
+                          key: spec.name ?? `component-${index}`,
+                          onClick: forwardActionRowClick,
+                        },
                         () => renderSpec(spec, false),
                       ),
                       spec.name,

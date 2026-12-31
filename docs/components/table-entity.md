@@ -70,6 +70,7 @@ const mockFile = { name: 'mock.ts', source: mockSource }
 - 按表头标题和每行实际渲染的按钮取最大值，整列一个宽度，切行不抖。只剩一个操作时按钮文案会摊开，英文 `Delete`、自定义的长文案都不会被裁。
 - 操作折叠成 `...` 时列宽回到 50px 下限，中文表头「操作」也仍是 50px，历史表现不变。
 - 单个 `push-actions` 传的是自定义 `component` 时宽度估不出来，按 50px 兜底，需要更宽就显式给 `action-column-width`。
+- 下拉菜单里整行都能点。内置按钮和只给 `name` / `label` 的 `push-actions` 由菜单项自己派发点击；传 `component` 时点击仍归你的控件，表格会在点在行内空白处时把这一下转给控件，行内任意位置都能触发，外观不变。一个 `component` 里只放一个操作，放多个时整行无法判断该触发哪一个，表格就不接管了，请拆成多条 `push-actions`。
 
 <ClientOnly>
   <DemoBlock :source="actionsSource" source-name="table-entity-actions.vue" :files="[mockFile]">
