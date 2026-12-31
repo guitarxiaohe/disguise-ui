@@ -180,6 +180,52 @@ export function resolveColumnMinWidth(column: SubTableColumn) {
   return { minWidth: declared ?? (preset ? preset + extra : 140) };
 }
 
+/** 按钮字号与 is-link 左右内边距，均按 Element Plus 的实际样式取 */
+const ACTION_FONT_SIZE = 12;
+const ACTION_BUTTON_INSET = 4;
+/** 相邻按钮的 margin-left：操作列里两个链接按钮之间就是这段间距 */
+const ACTION_BUTTON_GAP = 12;
+/** 单元格 .cell 的左右内边距随表格尺寸变化（small 8、default 12、large 16） */
+const ACTION_CELL_INSET: Record<string, number> = {
+  default: 24,
+  large: 32,
+  small: 16,
+};
+const ACTION_MIN_WIDTH = 72;
+
+/** 中日韩与全角标点实测比 1em 宽一点（12px 下四个字 51px），其余按 0.62em 估 */
+const WIDE_CHAR =
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/;
+
+export function estimateTextWidth(text: string, fontSize = ACTION_FONT_SIZE) {
+  let width = 0;
+  for (const char of text) {
+    width += WIDE_CHAR.test(char) ? fontSize * 1.1 : fontSize * 0.62;
+  }
+  return Math.ceil(width);
+}
+
+/**
+ * 操作列宽度按按钮文案算：写死 128px 时中文「删除该行」末位会被裁掉，
+ * 英文 Copy this row / Delete this row 更是不够一半。ElTable 只吃数值宽度，
+ * 所以按文案估，内边距与间距照 Element Plus 的实际样式取，宁宽勿窄。
+ */
+export function resolveActionColumnWidth(
+  labels: string[],
+  size: 'default' | 'large' | 'small' = 'small',
+) {
+  if (!labels.length) return 0;
+  const buttons = labels.reduce(
+    (total, label) => total + estimateTextWidth(label) + ACTION_BUTTON_INSET,
+    0,
+  );
+  const inset = ACTION_CELL_INSET[size] ?? ACTION_CELL_INSET.default;
+  return Math.max(
+    ACTION_MIN_WIDTH,
+    buttons + ACTION_BUTTON_GAP * (labels.length - 1) + inset,
+  );
+}
+
 /** 表头的必填星号按整表判断，行级条件必填无法在表头体现 */
 export function isColumnRequired(column: SubTableColumn, rows: SubTableRow[]) {
   if (typeof column.required !== 'function') return !!column.required;

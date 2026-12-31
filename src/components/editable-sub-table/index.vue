@@ -23,6 +23,7 @@ import {
   buildFillPatch,
   createSubTableRow,
   isColumnRequired,
+  resolveActionColumnWidth,
   resolveColumnAlign,
   resolveColumnMinWidth,
   resolveColumnProp,
@@ -89,6 +90,16 @@ const canAdd = computed(
 const canRemove = computed(() => editable.value && props.removable);
 const canCopy = computed(() => editable.value && props.copyable);
 const showActions = computed(() => canRemove.value || canCopy.value);
+/** 操作按钮的文案随语言变化，列宽得跟着当前文案算，写死会裁字 */
+const actionWidth = computed(() =>
+  resolveActionColumnWidth(
+    [
+      ...(canCopy.value ? [t('components.editableSubTable.copyRow')] : []),
+      ...(canRemove.value ? [t('components.editableSubTable.deleteRow')] : []),
+    ],
+    props.size,
+  ),
+);
 const summaryVisible = computed(
   () =>
     props.showSummary ??
@@ -122,7 +133,7 @@ const renderedColumns = computed<RenderedColumn[]>(() => {
         align: 'center',
         fixed: 'right',
         label: t('components.tableEntity.action'),
-        width: canCopy.value ? 128 : 72,
+        width: actionWidth.value,
       },
       kind: 'action',
     });
@@ -488,8 +499,16 @@ defineExpose<EditableSubTableExpose>({
 
   &__actions {
     display: inline-flex;
-    gap: 4px;
     align-items: center;
+    white-space: nowrap;
+
+    /* 按钮间距只留 Element Plus 自己的 margin-left，列宽才算得准；叠一层 gap 会估小 */
+    gap: 0;
+
+    /* 列宽估短时宁可裁末尾，也别把两个按钮压成两行把行高撑开 */
+    :deep(.el-button) {
+      flex: 0 0 auto;
+    }
   }
 
   &__limit {

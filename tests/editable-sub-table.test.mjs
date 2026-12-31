@@ -196,6 +196,21 @@ test('declared widths flex so the table fills its container', () => {
   );
 });
 
+test('the action column is as wide as its buttons need in every language', () => {
+  assert.equal(util.resolveActionColumnWidth([]), 0);
+  // 只有删除该行：4 个汉字 53 + is-link 内边距 4 + small 单元格内边距 16
+  assert.equal(util.resolveActionColumnWidth(['删除该行']), 73);
+  assert.equal(util.resolveActionColumnWidth(['复制该行', '删除该行']), 142);
+  // default 尺寸的单元格内边距更宽
+  assert.equal(util.resolveActionColumnWidth(['删除该行'], 'default'), 81);
+  // 英文文案长得多，写死 128px 必然裁字
+  assert.ok(
+    util.resolveActionColumnWidth(['Copy this row', 'Delete this row']) > 200,
+  );
+  // 再短也留够一个按钮的位置
+  assert.equal(util.resolveActionColumnWidth(['删']), 72);
+});
+
 test('an entity column can fill the rest of the row from the picked record', () => {
   const column = {
     entityKey: 'material',

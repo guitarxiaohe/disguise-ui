@@ -116,40 +116,40 @@
 
 ## DrawerFormPage
 
-| 属性                 | 类型                               | 默认值     | 说明                               |
-| -------------------- | ---------------------------------- | ---------- | ---------------------------------- |
-| `modelValue`         | `boolean`                          | `false`    | 抽屉显隐                           |
-| `title`              | `string`                           | `''`       | 标题                               |
-| `breadcrumb`         | `string`                           | —          | 标题上方路径文字                   |
-| `statusText`         | `string`                           | 按模式生成 | 标题右侧状态                       |
-| `mode`               | `'create' \| 'edit' \| 'view'`     | `'create'` | 表单模式                           |
-| `schema`             | `SchemaFormItem[]`                 | `[]`       | 字段配置                           |
-| `formValues`         | `Record<string, any>`              | `{}`       | 表单值                             |
-| `size`               | `number \| string`                 | `'560px'`  | 普通模式宽度                       |
-| `direction`          | `'btt' \| 'ltr' \| 'rtl' \| 'ttb'` | `'rtl'`    | 打开方向                           |
-| `fullscreenButton`   | `boolean`                          | `true`     | 是否显示全屏按钮                   |
-| `fullscreen`         | `boolean`                          | `false`    | 是否全屏                           |
-| `normalColumns`      | `number`                           | 表单列数   | 普通模式列数                       |
-| `fullscreenColumns`  | `number`                           | 至少 `3`   | 全屏模式列数                       |
-| `showFooter`         | `boolean`                          | `true`     | 是否显示底部操作栏                 |
-| `showCancelButton`   | `boolean`                          | `true`     | 是否显示取消按钮                   |
-| `showSubmitButton`   | `boolean`                          | `true`     | 是否显示提交按钮；查看模式始终隐藏 |
-| `cancelText`         | `string`                           | `'取消'`   | 取消文案                           |
-| `submitText`         | `string`                           | `'确定'`   | 提交文案                           |
-| `loading`            | `boolean`                          | `false`    | 内容加载状态                       |
-| `submitting`         | `boolean`                          | `false`    | 提交状态                           |
-| `disabled`           | `boolean`                          | `false`    | 是否禁用整表                       |
-| `destroyOnClose`     | `boolean`                          | `false`    | 关闭后是否销毁内容                 |
-| `closeOnClickModal`  | `boolean`                          | `true`     | 点击遮罩是否关闭                   |
-| `closeOnPressEscape` | `boolean`                          | `true`     | Esc 是否关闭                       |
-| `appendToBody`       | `boolean`                          | `true`     | 是否挂载到 body                    |
-| `lockScroll`         | `boolean`                          | `true`     | 是否锁定页面滚动                   |
-| `drawerProps`        | `Record<string, any>`              | `{}`       | 透传给 `ElDrawer`                  |
-| `schemaFormProps`    | `DrawerFormSchemaProps`            | `{}`       | 透传给 `SchemaForm`                |
+| 属性                 | 类型                               | 默认值         | 说明                                  |
+| -------------------- | ---------------------------------- | -------------- | ------------------------------------- |
+| `modelValue`         | `boolean`                          | `false`        | 抽屉显隐                              |
+| `title`              | `string`                           | `''`           | 标题                                  |
+| `breadcrumb`         | `string`                           | —              | 标题上方路径文字                      |
+| `statusText`         | `string`                           | 按模式生成     | 标题右侧状态                          |
+| `mode`               | `'create' \| 'edit' \| 'view'`     | `'create'`     | 表单模式                              |
+| `schema`             | `SchemaFormItem[]`                 | `[]`           | 字段配置                              |
+| `formValues`         | `Record<string, any>`              | `{}`           | 表单值                                |
+| `size`               | `number \| string`                 | 按 schema 推导 | 非全屏宽度，见 DrawerFormPage「宽度」 |
+| `direction`          | `'btt' \| 'ltr' \| 'rtl' \| 'ttb'` | `'rtl'`        | 打开方向                              |
+| `fullscreenButton`   | `boolean`                          | `true`         | 是否显示全屏按钮                      |
+| `fullscreen`         | `boolean`                          | `false`        | 是否全屏                              |
+| `normalColumns`      | `number`                           | 表单列数       | 普通模式列数                          |
+| `fullscreenColumns`  | `number`                           | 至少 `3`       | 全屏模式列数                          |
+| `showFooter`         | `boolean`                          | `true`         | 是否显示底部操作栏                    |
+| `showCancelButton`   | `boolean`                          | `true`         | 是否显示取消按钮                      |
+| `showSubmitButton`   | `boolean`                          | `true`         | 是否显示提交按钮；查看模式始终隐藏    |
+| `cancelText`         | `string`                           | `'取消'`       | 取消文案                              |
+| `submitText`         | `string`                           | `'确定'`       | 提交文案                              |
+| `loading`            | `boolean`                          | `false`        | 内容加载状态                          |
+| `submitting`         | `boolean`                          | `false`        | 提交状态                              |
+| `disabled`           | `boolean`                          | `false`        | 是否禁用整表                          |
+| `destroyOnClose`     | `boolean`                          | `false`        | 关闭后是否销毁内容                    |
+| `closeOnClickModal`  | `boolean`                          | `true`         | 点击遮罩是否关闭                      |
+| `closeOnPressEscape` | `boolean`                          | `true`         | Esc 是否关闭                          |
+| `appendToBody`       | `boolean`                          | `true`         | 是否挂载到 body                       |
+| `lockScroll`         | `boolean`                          | `true`         | 是否锁定页面滚动                      |
+| `drawerProps`        | `Record<string, any>`              | `{}`           | 透传给 `ElDrawer`                     |
+| `schemaFormProps`    | `DrawerFormSchemaProps`            | `{}`           | 透传给 `SchemaForm`                   |
 
 ## EditableSubTable
 
-明细行表格。列由 `SubTableColumn[]` 描述，单元格复用 `SchemaForm` 的字段引擎（字典缓存、`registerEntity` 实体、日期数字格式化、只读呈现）；实体列还可用 `fill` 把选中记录的字段回填到同一行的其它列。完整列配置与示例见 [EditableSubTable](/components/editable-sub-table)。
+明细行表格。列由 `SubTableColumn[]` 描述，单元格复用 `SchemaForm` 的字段引擎（字典缓存、`registerEntity` 实体、日期数字格式化、只读呈现）；实体列还可用 `fill` 把选中记录的字段回填到同一行的其它列。操作列宽度按当前语言的按钮文案算。完整列配置与示例见 [EditableSubTable](/components/editable-sub-table)。
 
 | 属性          | 类型                              | 默认值    | 说明                                |
 | ------------- | --------------------------------- | --------- | ----------------------------------- |

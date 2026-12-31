@@ -117,6 +117,19 @@ api.open({ mode: 'view', title: '商品详情', values: row });
 
 `open` 时传入的 `title`、`mode`、`schema`、`values` 会覆盖 hook 的默认值。
 
+## 宽度
+
+未显式传 `size` 时按 schema 推导，十几列的明细表塞进窄抽屉只能看到前两列：
+
+| 情形                                | 宽度                                             |
+| ----------------------------------- | ------------------------------------------------ |
+| 全屏（`fullscreen` 或点顶部按钮）   | `100%`，优先于其它一切                           |
+| 明细表声明了 `columns` 且列宽是像素 | `min(100%, 序号列 + 各列下限 + 操作列 + 内边距)` |
+| 明细表没声明列，或列宽写成百分比    | `80%`，换算不出像素就不猜                        |
+| 没有明细表的普通表单                | `560px`（推导结果最窄也不低于这个值）            |
+
+求和用的是 `EditableSubTable` 解析列宽的同一份口径，所以抽屉宽度和表格实际渲染宽度不会各算各的；切全屏变宽时表格跟着铺满，右侧不会留空白。
+
 ## Props
 
 | 名称                        | 类型                               | 默认值                         | 说明                     |
@@ -127,7 +140,7 @@ api.open({ mode: 'view', title: '商品详情', values: row });
 | `mode`                      | `'create' \| 'edit' \| 'view'`     | `'create'`                     | 表单模式                 |
 | `schema`                    | `SchemaFormItem[]`                 | `[]`                           | 字段元数据               |
 | `formValues`                | `Record`                           | `{}`                           | 表单值                   |
-| `size`                      | `number \| string`                 | 含明细表 `80%`，否则 `560px`   | 非全屏宽度               |
+| `size`                      | `number \| string`                 | 按明细表列宽推导，见「宽度」   | 非全屏宽度               |
 | `direction`                 | `'rtl' \| 'ltr' \| 'ttb' \| 'btt'` | `'rtl'`                        | 打开方向                 |
 | `fullscreenButton`          | `boolean`                          | `true`                         | 是否显示全屏按钮         |
 | `fullscreen`                | `boolean`                          | `false`                        | 初始是否全屏             |
