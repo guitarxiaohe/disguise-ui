@@ -34,7 +34,11 @@ import { ElButton, ElMessage, ElMessageBox } from 'element-plus';
 import { requestClient } from '@/runtime/request';
 import { $t as t } from '@/runtime/i18n';
 
-import { resolveFormField, resolveSearchField } from './field-schema';
+import {
+  resolveFormField,
+  resolveSearchField,
+  resolveViewField,
+} from './field-schema';
 import { buildAuthHeaders, buildExportPayload } from './export.utils';
 
 import BaseCard from '../card/index.vue';
@@ -96,6 +100,13 @@ const exporting = ref(false);
 const formFields = computed(() =>
   props.fields
     .map(resolveFormField)
+    .filter((field): field is SchemaFormItem => !!field),
+);
+
+/** 查看态看整行，比编辑表单多出列表里的只读列 */
+const viewFields = computed(() =>
+  props.fields
+    .map(resolveViewField)
     .filter((field): field is SchemaFormItem => !!field),
 );
 
@@ -336,7 +347,7 @@ async function openForm(mode: SchemaFormMode, row?: CrudPageRecord) {
     ...props.drawerProps,
     loading: shouldResolve,
     mode,
-    schema: formFields.value,
+    schema: mode === 'view' ? viewFields.value : formFields.value,
     schemaFormProps: {
       groupGap: 12,
       ...props.drawerProps?.schemaFormProps,
@@ -350,8 +361,10 @@ async function openForm(mode: SchemaFormMode, row?: CrudPageRecord) {
   try {
     const values = await props.resolveFormValues?.(mode, row);
     if (token === formOpenToken.value && values) {
-      currentRow.value = getUpdateValues(values, currentRow.value);
-      drawerApi.setValues(values);
+      // 宿主通常只回传表单字段，行上已有的只读列（单号、时间）要留着才填得满详情
+      const merged = getUpdateValues(values, currentRow.value);
+      currentRow.value = merged;
+      drawerApi.setValues(merged);
     }
   } catch {
     if (token === formOpenToken.value) {

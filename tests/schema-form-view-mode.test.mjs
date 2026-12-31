@@ -109,11 +109,16 @@ async function settle() {
   for (let index = 0; index < 6; index += 1) await nextTick();
 }
 
-/** 明细表是 defineAsyncComponent，动态 import 要真实宏任务才落位 */
-async function settleAsync() {
-  for (let index = 0; index < 4; index += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 5));
+/**
+ * 明细表是 defineAsyncComponent，动态 import 要真实宏任务才落位。
+ * 并发跑测试文件时固定几个 tick 不够，给个谓词就等到出现为止。
+ */
+async function settleAsync(until) {
+  const rounds = until ? 100 : 4;
+  for (let index = 0; index < rounds; index += 1) {
+    await new Promise((resolve) => setTimeout(resolve, until ? 20 : 5));
     await settle();
+    if (until?.()) return;
   }
 }
 
@@ -576,6 +581,9 @@ test('view mode renders detail table cells without form machinery', async () => 
     '必填列在只读表头不铺星号',
   );
 
+  await settleAsync(
+    () => findAllComponents(form, 'ElTableColumn').length === 3,
+  );
   const columns = findAllComponents(form, 'ElTableColumn');
   assert.deepEqual(
     columns.map((column) => given(column, 'align')),

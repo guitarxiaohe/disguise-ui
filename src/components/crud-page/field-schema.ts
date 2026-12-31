@@ -67,7 +67,7 @@ function toSearchShape(entry: Record<string, any>): Record<string, any> {
 }
 
 export function resolveFormField(field: CrudPageField): null | SchemaFormItem {
-  const { form, search: _search, table: _table, ...base } = field;
+  const { form, search: _search, table: _table, view: _view, ...base } = field;
   if (form === false) return null;
   if (typeof form !== 'object') return base;
   if (base.type === 'group') {
@@ -93,10 +93,42 @@ export function resolveFormField(field: CrudPageField): null | SchemaFormItem {
   } as SchemaFormItem;
 }
 
+/**
+ * 查看态的字段。详情看的是整行，所以只在列表出现的只读列（单号、创建人、时间）
+ * 也要进抽屉；`form: false` 且 `table: false` 的字段两边都不展示，属于内部数据。
+ * 插槽列在抽屉里没有只读形态，除非宿主用 `view` 显式给出可读类型。
+ */
+export function resolveViewField(field: CrudPageField): null | SchemaFormItem {
+  const { form, search: _search, table, view, ...own } = field;
+  if (view === false) return null;
+  const override = typeof view === 'object' ? view : undefined;
+  if (form === false && table === false && !override) return null;
+
+  // `form: false` 时取字段自身，列表列的可读配置照样进得了详情
+  const shaped = (
+    form === false ? own : resolveFormField(field)
+  ) as SchemaFormItem;
+  if (!override) {
+    return shaped.type === 'slot' ? null : shaped;
+  }
+
+  const { props: overrideProps, ...plain } = override as Record<string, any>;
+  const merged = {
+    ...shaped,
+    ...plain,
+    props: mergeFieldProps(
+      ('props' in shaped ? shaped.props : undefined) as FieldProps,
+      overrideProps,
+    ),
+  } as SchemaFormItem;
+  // 插槽列只有换成可读类型才有意义
+  return merged.type === 'slot' ? null : merged;
+}
+
 export function resolveSearchField(
   field: CrudPageField,
 ): null | SearchFormItem {
-  const { form: _form, search, table: _table, ...base } = field;
+  const { form: _form, search, table: _table, view: _view, ...base } = field;
   if (!search) return null;
   const override = typeof search === 'object' ? search : {};
   const fieldConfig = Object.fromEntries(

@@ -7,9 +7,8 @@ import { createTestServer } from './helpers/vite-server.mjs';
 
 const server = await createTestServer('crud-page-fields');
 after(() => server.close());
-const { resolveFormField, resolveSearchField } = await server.ssrLoadModule(
-  '/src/components/crud-page/field-schema.ts',
-);
+const { resolveFormField, resolveSearchField, resolveViewField } =
+  await server.ssrLoadModule('/src/components/crud-page/field-schema.ts');
 const field = { prop: 'category_id', label: '分类', type: 'cascader' };
 
 test('search.props reaches the control for object and function configurations', () => {
@@ -124,6 +123,77 @@ test('boolean switches, default values and search validation defaults stay compa
     resolveSearchField({ ...field, search: true }).props,
     undefined,
   );
+});
+
+test('detail view keeps editable fields and adds read-only columns', () => {
+  const editable = { prop: 'name', label: '名称', type: 'text', table: true };
+  assert.deepEqual(resolveViewField(editable), {
+    prop: 'name',
+    label: '名称',
+    type: 'text',
+  });
+  // 表单里隐藏的只读列（单号、创建人、时间）在详情里要看得见
+  const audit = {
+    prop: 'createTime',
+    label: '创建时间',
+    type: 'datetime',
+    form: false,
+    table: { valueType: 'datetime' },
+  };
+  assert.deepEqual(resolveViewField(audit), {
+    prop: 'createTime',
+    label: '创建时间',
+    type: 'datetime',
+  });
+  // 列表和表单都不出现的字段属于内部数据
+  assert.equal(
+    resolveViewField({
+      prop: 'attachmentKeys',
+      type: 'file',
+      form: false,
+      table: false,
+    }),
+    null,
+  );
+  assert.equal(resolveViewField({ ...editable, view: false }), null);
+  assert.equal('view' in resolveFormField({ ...editable, view: true }), false);
+});
+
+test('a slot column only enters the drawer with a readable view type', () => {
+  const slot = { prop: 'actions', label: '操作', type: 'slot', table: true };
+  assert.equal(resolveViewField(slot), null);
+  const patched = resolveViewField({
+    ...slot,
+    view: { label: '备注', prop: 'remark', type: 'textarea' },
+  });
+  assert.equal(patched.type, 'textarea');
+  assert.equal(patched.label, '备注');
+  // 覆盖对象不改 prop 时仍然拒绝渲染插槽
+  assert.equal(resolveViewField({ ...slot, view: { label: '操作' } }), null);
+});
+
+test('view overrides merge props the same way form overrides do', () => {
+  const configured = {
+    prop: 'items',
+    label: '明细行',
+    type: 'array',
+    columns: [],
+    props: { maxRows: 1, showSummary: true },
+    view: { props: { maxRows: 3, showSummary: false } },
+  };
+  const resolved = resolveViewField(configured);
+  assert.deepEqual(resolved.props, { maxRows: 3, showSummary: false });
+  assert.deepEqual(configured.props, { maxRows: 1, showSummary: true });
+  const lazy = resolveViewField({
+    ...configured,
+    props: (ctx) => ({ rows: ctx.values.items }),
+    view: { props: () => ({ maxRows: 3 }) },
+  });
+  assert.equal(typeof lazy.props, 'function');
+  assert.deepEqual(lazy.props({ values: { items: [] } }), {
+    maxRows: 3,
+    rows: [],
+  });
 });
 
 test('group overrides keep children and field metadata in the correct place', () => {

@@ -68,7 +68,11 @@ const mockFile = { name: 'mock.ts', source: mockSource }
 | `form: false`   | 不出现在抽屉表单                                                                                               |
 | `search: true`  | 复用字段配置生成搜索项；只有**顶层字段**参与搜索                                                               |
 | `search: 对象`  | 覆盖搜索项配置（`label`、`hidden`、`required`、`props`、`options` 等），未列入搜索配置的键会合并进控件 `props` |
+| `view: false`   | 不出现在查看抽屉；默认查看抽屉包含全部表单字段，外加只在表格里出现的只读列（单号、创建人、时间一类审计字段）   |
+| `view: 对象`    | 覆盖查看用的字段配置，`props` 与表单侧解析出的 `props` 合并；插槽列靠它换成可读类型才会进查看抽屉              |
 | `type: 'group'` | 只用于表单和搜索，不会生成表格列；分组配置 `search: true` 后组内子字段整体进入搜索区                           |
+
+查看抽屉取的是整行数据：`form: false` 且 `table: false` 的字段视为内部数据，两边都不展示；`type: 'slot'` 的列没有只读形态，默认也排除。配了 `resolveFormValues` 时，详情返回值会盖过列表行，列表行再补上详情没返回的只读列，详情接口不返回审计字段也不会空着。
 
 `translateConfig`（多语言页签和翻译工具条）只作用于抽屉表单：搜索值是单个关键字，`search: true` 不会把它带进搜索区。
 

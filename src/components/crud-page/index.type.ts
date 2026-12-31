@@ -32,6 +32,11 @@ type CrudPageMeta<T extends SchemaFormItem> = {
         type?: SchemaFormItem['type'];
         [key: string]: unknown;
       });
+  /**
+   * 是否出现在查看抽屉中。默认跟随表单，表单里没有但列表里有的只读列也会展示；
+   * false 彻底排除，对象可覆盖查看用的字段配置（如给插槽列换成只读类型）
+   */
+  view?: boolean | Partial<Omit<T, 'prop'>>;
 };
 
 export type CrudPageSearchFormProps = {
